@@ -55,6 +55,7 @@ mod in_pattern_then;
 mod infinite_loop;
 mod invertible_unless_condition;
 mod it_block_parameter;
+mod keyword_arguments_merging;
 mod lambda;
 mod lambda_call;
 mod line_end_concatenation;
@@ -212,6 +213,7 @@ pub fn register_all(registry: &mut CopRegistry) {
         infinite_loop::InfiniteLoop,
         invertible_unless_condition::InvertibleUnlessCondition,
         it_block_parameter::ItBlockParameter,
+        keyword_arguments_merging::KeywordArgumentsMerging,
         lambda::Lambda,
         lambda_call::LambdaCall,
         line_end_concatenation::LineEndConcatenation,
