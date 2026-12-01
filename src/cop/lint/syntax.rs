@@ -302,6 +302,25 @@ mod tests {
     }
 
     #[test]
+    fn no_offense_endless_kwargs() {
+        let diags = run_cop_full_with_config(
+            &Syntax,
+            include_bytes!("../../../tests/fixtures/cops/lint/syntax/no_offense_endless_kwargs.rb"),
+            ruby34(),
+        );
+        assert!(diags.is_empty(), "{diags:?}");
+    }
+
+    #[test]
+    fn still_reports_unclosed_in_endless_method() {
+        let diags = run_cop_full_with_config(&Syntax, b"def foo = bar(1,\n", ruby34());
+        assert!(
+            diags.iter().any(|d| d.cop_name == "Lint/Syntax"),
+            "unclosed call in endless method must report: {diags:?}"
+        );
+    }
+
+    #[test]
     fn no_offense_anonymous_block() {
         assert_cop_no_offenses_full(
             &Syntax,

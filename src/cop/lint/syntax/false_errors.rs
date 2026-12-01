@@ -79,19 +79,24 @@ fn unicode_symbol_continuation(bytes: &[u8], start: usize) -> bool {
     false
 }
 
-/// Endless method RHS that tree-sitter misparses (`= raise`, `= logger.info '…'`).
+/// Endless method RHS that tree-sitter misparses.
 ///
-/// Only suppress ERROR nodes that are **direct children** of an endless
-/// `method`/`singleton_method` and sit after that method's `=`.
+/// Covers direct RHS ERRORs (`= raise`, `= x a: 1`) and nested ones under a
+/// misparsed call (`= render json: { ok: true }`). Does **not** suppress
+/// `missing` nodes (unclosed `)`, `]`, …) — those stay Lint/Syntax.
 fn endless_method_rhs_error(source: &SourceFile, node: Node<'_>) -> bool {
     if !node.is_error() {
         return false;
     }
-    let Some(parent) = node.parent() else {
-        return false;
-    };
-    let Some(eq_off) = endless_eq_offset(source, parent) else {
-        return false;
-    };
-    node.start_byte() > eq_off && node.start_byte() < parent.end_byte()
+    let mut p = node.parent();
+    while let Some(cur) = p {
+        if let Some(eq_off) = endless_eq_offset(source, cur) {
+            return node.start_byte() > eq_off && node.start_byte() < cur.end_byte();
+        }
+        if matches!(cur.kind(), "method" | "singleton_method") {
+            return false;
+        }
+        p = cur.parent();
+    }
+    false
 }
