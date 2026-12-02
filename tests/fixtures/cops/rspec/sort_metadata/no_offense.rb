@@ -18,3 +18,6 @@ end
 
 describe 'x', {a: true, c: true} do
 end
+
+describe 'x', :a, :b, {} do
+end

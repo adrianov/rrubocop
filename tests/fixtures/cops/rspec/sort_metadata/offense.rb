@@ -17,3 +17,7 @@ end
 describe 'x', {c: true, a: true} do
               ^^^^^^^^^^^^^^^^^^ RSpec/SortMetadata: Sort metadata alphabetically.
 end
+
+describe 'x', :b, :a, {} do
+              ^^^^^^ RSpec/SortMetadata: Sort metadata alphabetically.
+end

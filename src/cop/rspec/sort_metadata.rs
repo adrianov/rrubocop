@@ -85,21 +85,26 @@ fn sorted_source(
     parts.join(", ")
 }
 
+fn pair_hash<'a>(pairs: &[Node<'a>], hash: Option<Node<'a>>) -> Option<Node<'a>> {
+    (!pairs.is_empty()).then_some(hash).flatten()
+}
+
 fn crime_start(symbols: &[Node<'_>], pairs: &[Node<'_>], hash: Option<Node<'_>>) -> Option<usize> {
     symbols
         .first()
         .map(|n| n.start_byte())
-        .or_else(|| hash.map(|h| h.start_byte()))
+        .or_else(|| pair_hash(pairs, hash).map(|h| h.start_byte()))
         .or_else(|| pairs.first().map(|n| n.start_byte()))
 }
 
 fn crime_end(symbols: &[Node<'_>], pairs: &[Node<'_>], hash: Option<Node<'_>>) -> Option<usize> {
-    hash.map(|h| h.end_byte())
+    pair_hash(pairs, hash)
+        .map(|h| h.end_byte())
         .or_else(|| pairs.last().map(|n| n.end_byte()))
         .or_else(|| symbols.last().map(|n| n.end_byte()))
 }
 
-/// Span covering trailing symbols through the hash/`}` when pairs came from `{...}`.
+/// Span covering trailing symbols through a non-empty hash/`}` when present.
 fn crime_range(
     symbols: &[Node<'_>],
     pairs: &[Node<'_>],
@@ -249,6 +254,15 @@ mod tests {
         assert_eq!(
             apply(src, collect_corrections(src)),
             "describe 'x', {a: true, c: true} do\nend\n"
+        );
+    }
+
+    #[test]
+    fn empty_braced_hash_is_preserved() {
+        let src = "describe 'x', :b, :a, {} do\nend\n";
+        assert_eq!(
+            apply(src, collect_corrections(src)),
+            "describe 'x', :a, :b, {} do\nend\n"
         );
     }
 }
