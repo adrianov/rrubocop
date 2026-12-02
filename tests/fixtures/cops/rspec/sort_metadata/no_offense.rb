@@ -12,3 +12,9 @@ end
 
 context 'Something', :z, variable, :a, :b do
 end
+
+describe 'x', :b, {a: true, c: true} do
+end
+
+describe 'x', {a: true, c: true} do
+end

@@ -9,6 +9,8 @@ use crate::parse::source::SourceFile;
 pub(crate) struct Metadata<'a> {
     pub symbols: Vec<Node<'a>>,
     pub pairs: Vec<Node<'a>>,
+    /// Explicit `{ ... }` / bare-hash arg when pairs were taken from it.
+    pub hash: Option<Node<'a>>,
 }
 
 pub(crate) fn from_call<'a>(source: &'a SourceFile, node: Node<'a>) -> Option<Metadata<'a>> {
@@ -23,6 +25,7 @@ pub(crate) fn from_call<'a>(source: &'a SourceFile, node: Node<'a>) -> Option<Me
         return Some(Metadata {
             symbols: Vec::new(),
             pairs: Vec::new(),
+            hash: None,
         });
     }
     // RuboCop Metadata matcher skips the first arg (description / hook scope).
@@ -36,6 +39,7 @@ fn split_metadata(args: Vec<Node<'_>>) -> Metadata<'_> {
             return Metadata {
                 symbols: args[..args.len() - 1].to_vec(),
                 pairs: hash_pairs(last),
+                hash: Some(last),
             };
         }
     }
@@ -47,6 +51,7 @@ fn split_metadata(args: Vec<Node<'_>>) -> Metadata<'_> {
     Metadata {
         symbols: args[..pair_start].to_vec(),
         pairs: args[pair_start..].to_vec(),
+        hash: None,
     }
 }
 
@@ -91,4 +96,8 @@ pub(crate) fn trailing_symbols<'a>(symbols: &[Node<'a>]) -> Vec<Node<'a>> {
 pub(crate) fn sym_sort_key<'a>(source: &'a SourceFile, node: Node<'_>) -> &'a [u8] {
     let b = node_bytes(source, node);
     b.strip_prefix(b":").unwrap_or(b)
+}
+
+pub(crate) fn braced_hash(source: &SourceFile, hash: Node<'_>) -> bool {
+    source.as_bytes().get(hash.start_byte()) == Some(&b'{')
 }
