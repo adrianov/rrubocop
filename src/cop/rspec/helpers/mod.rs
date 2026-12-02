@@ -50,6 +50,43 @@ const SHARED_GROUPS: &[&[u8]] = &[
 
 const LETS: &[&[u8]] = &[b"let", b"let!", b"subject", b"subject!"];
 
+/// Example / group / shared / hook methods that accept RSpec metadata.
+pub const METADATA_CALLS: &[&[u8]] = &[
+    b"it",
+    b"specify",
+    b"example",
+    b"its",
+    b"focus",
+    b"fexample",
+    b"fit",
+    b"fspecify",
+    b"skip",
+    b"xexample",
+    b"xit",
+    b"xspecify",
+    b"pending",
+    b"describe",
+    b"context",
+    b"feature",
+    b"example_group",
+    b"fdescribe",
+    b"fcontext",
+    b"ffeature",
+    b"xdescribe",
+    b"xcontext",
+    b"xfeature",
+    b"shared_examples",
+    b"shared_context",
+    b"shared_examples_for",
+    b"prepend_before",
+    b"before",
+    b"append_before",
+    b"around",
+    b"prepend_after",
+    b"after",
+    b"append_after",
+];
+
 pub fn is_example(name: &[u8]) -> bool {
     EXAMPLES.iter().any(|&e| e == name)
 }
@@ -60,6 +97,10 @@ pub fn is_example_group(name: &[u8]) -> bool {
 
 pub fn is_group(name: &[u8]) -> bool {
     is_example_group(name) || SHARED_GROUPS.iter().any(|&e| e == name)
+}
+
+pub fn is_metadata_host(name: &[u8]) -> bool {
+    METADATA_CALLS.iter().any(|&m| m == name)
 }
 
 pub fn is_let_helper(name: &[u8]) -> bool {

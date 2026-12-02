@@ -56,6 +56,7 @@ mod let_setup;
 mod match_array;
 mod message_chain;
 mod message_spies;
+mod metadata_args;
 mod metadata_style;
 mod missing_example_group_argument;
 mod missing_expectation_target_method;
