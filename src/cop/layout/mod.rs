@@ -38,6 +38,7 @@ mod first_argument_indentation;
 mod first_array_element_indentation;
 mod first_array_element_line_break;
 mod first_break;
+mod first_element_indent;
 mod first_hash_element_indentation;
 mod first_hash_element_line_break;
 mod first_indent;

@@ -3,10 +3,11 @@
 use tree_sitter::Node;
 
 use crate::cop::CopConfig;
+use crate::cop::layout::first_element_indent::{paren_col, parent_key_col};
 use crate::cop::shared;
 use crate::parse::source::SourceFile;
 
-use super::report::paren_col;
+pub(super) use crate::cop::layout::first_element_indent::code_before;
 
 #[derive(Clone, Copy)]
 pub(super) enum Base {
@@ -55,59 +56,6 @@ pub(super) fn closing_brace(hash: Node<'_>) -> Option<Node<'_>> {
     let mut cur = hash.walk();
     hash.children(&mut cur)
         .find(|c| !c.is_named() && c.kind() == "}")
-}
-
-pub(super) fn code_before(source: &SourceFile, node: Node<'_>) -> bool {
-    let Some(start) = source.line_start(shared::node_line(source, node)) else {
-        return false;
-    };
-    source.as_bytes()[start..node.start_byte()]
-        .iter()
-        .any(|b| !b.is_ascii_whitespace())
-}
-
-fn end_line(source: &SourceFile, node: Node<'_>) -> usize {
-    source
-        .offset_to_line_col(node.end_byte().saturating_sub(1))
-        .0
-}
-
-fn next_sibling<'a>(node: Node<'a>) -> Option<Node<'a>> {
-    let parent = node.parent()?;
-    let mut cur = parent.walk();
-    let mut seen = false;
-    for child in parent.named_children(&mut cur) {
-        if child.kind() == "comment" {
-            continue;
-        }
-        if seen {
-            return Some(child);
-        }
-        if child.id() == node.id() {
-            seen = true;
-        }
-    }
-    None
-}
-
-fn key_value_same_line(source: &SourceFile, pair: Node<'_>) -> bool {
-    let Some(key) = pair.child_by_field_name("key") else {
-        return false;
-    };
-    let Some(value) = pair.child_by_field_name("value") else {
-        return false;
-    };
-    shared::node_line(source, key) == shared::node_line(source, value)
-}
-
-fn parent_key_col(source: &SourceFile, hash: Node<'_>) -> Option<usize> {
-    let pair = hash.parent().filter(|p| p.kind() == "pair")?;
-    if !key_value_same_line(source, pair) {
-        return None;
-    }
-    let sib = next_sibling(pair)?;
-    (end_line(source, pair) < shared::node_line(source, sib))
-        .then_some(shared::node_col(source, pair))
 }
 
 pub(super) fn indent_base(

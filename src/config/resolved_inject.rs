@@ -195,10 +195,10 @@ pub(crate) fn inject_first_argument(cfg: &ResolvedConfig, name: &str, config: &m
     );
 }
 
-fn argument_alignment_fixed(configs: &HashMap<String, CopConfig>) -> bool {
-    sibling_enabled(configs, "Layout/ArgumentAlignment")
+fn alignment_fixed(configs: &HashMap<String, CopConfig>, sibling: &str) -> bool {
+    sibling_enabled(configs, sibling)
         && configs
-            .get("Layout/ArgumentAlignment")
+            .get(sibling)
             .and_then(|cc| cc.options.get("EnforcedStyle"))
             .and_then(|v| v.as_str())
             == Some("with_fixed_indentation")
@@ -223,7 +223,18 @@ pub(crate) fn inject_first_hash_indent(cfg: &ResolvedConfig, name: &str, config:
     inject_bool(
         &mut config.options,
         "FixedArgumentIndentation",
-        argument_alignment_fixed(&cfg.cop_configs),
+        alignment_fixed(&cfg.cop_configs, "Layout/ArgumentAlignment"),
+    );
+}
+
+pub(crate) fn inject_first_array_indent(cfg: &ResolvedConfig, name: &str, config: &mut CopConfig) {
+    if name != "Layout/FirstArrayElementIndentation" {
+        return;
+    }
+    inject_bool(
+        &mut config.options,
+        "FixedArgumentIndentation",
+        alignment_fixed(&cfg.cop_configs, "Layout/ArrayAlignment"),
     );
 }
 

@@ -1,10 +1,10 @@
 //! Layout/FirstHashElementIndentation — first key and `}` of a multiline `{` hash.
 
 mod base;
-mod report;
 
 use tree_sitter::Node;
 
+use crate::cop::layout::first_element_indent::report_at;
 use crate::cop::shared;
 use crate::cop::{Cop, CopConfig};
 use crate::correction::Correction;
@@ -12,7 +12,6 @@ use crate::diagnostic::Diagnostic;
 use crate::parse::source::SourceFile;
 
 use base::{braced, closing_brace, code_before, hash_pairs, indent_base, separator_offset};
-use report::report_at;
 
 pub struct FirstHashElementIndentation;
 
