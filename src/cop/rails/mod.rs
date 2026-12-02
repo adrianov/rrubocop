@@ -54,6 +54,7 @@ mod refute_methods;
 mod relative_date_constant;
 mod request_referer;
 mod reversible_migration;
+mod root_pathname_methods;
 mod safe_navigation;
 mod safe_navigation_with_blank;
 mod scope_args;
@@ -123,6 +124,7 @@ pub fn register_all(registry: &mut CopRegistry) {
         relative_date_constant::RelativeDateConstant,
         request_referer::RequestReferer,
         reversible_migration::ReversibleMigration,
+        root_pathname_methods::RootPathnameMethods,
         safe_navigation::SafeNavigation,
         safe_navigation_with_blank::SafeNavigationWithBlank,
         scope_args::ScopeArgs,

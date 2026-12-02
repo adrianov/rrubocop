@@ -346,8 +346,16 @@ pub(crate) fn inject_missing_else(cfg: &ResolvedConfig, name: &str, config: &mut
     );
 }
 
-pub(crate) fn inject_quoted_symbols(cfg: &ResolvedConfig, name: &str, config: &mut CopConfig) {
-    if name != "Style/QuotedSymbols" {
+/// Style/StringLiterals → StringLiteralsEnforcedStyle for cops that mirror quote style.
+pub(crate) fn inject_string_literals_style(
+    cfg: &ResolvedConfig,
+    name: &str,
+    config: &mut CopConfig,
+) {
+    if !matches!(
+        name,
+        "Style/QuotedSymbols" | "Rails/RootPathnameMethods"
+    ) {
         return;
     }
     inject_sibling_str(

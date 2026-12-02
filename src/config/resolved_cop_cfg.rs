@@ -7,7 +7,7 @@ use super::resolved_inject::{
     inject_active_support, inject_config_disabled_cops, inject_end_alignment,
     inject_first_argument, inject_first_array_indent, inject_first_hash_indent, inject_globals,
     inject_hash_alignment, inject_indentation_width, inject_line_length, inject_missing_else,
-    inject_quoted_symbols, inject_rack_version, inject_redundant_line_break,
+    inject_string_literals_style, inject_rack_version, inject_redundant_line_break,
     inject_rescue_ensure_alignment, inject_space_after_comma,
 };
 
@@ -37,7 +37,7 @@ impl ResolvedConfig {
         inject_indentation_width(self, name, config);
         inject_space_after_comma(self, name, config);
         inject_missing_else(self, name, config);
-        inject_quoted_symbols(self, name, config);
+        inject_string_literals_style(self, name, config);
         inject_config_disabled_cops(self, name, config);
     }
 
