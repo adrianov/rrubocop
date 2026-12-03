@@ -1,5 +1,5 @@
 btn_color = "#{btn_color}"
-             ^ Style/RedundantInterpolation: Style/RedundantInterpolation offense.
+            ^^^^^^^^^^^^^^ Style/RedundantInterpolation: Prefer `to_s` over string interpolation.
 
 h = { class: "#{btn_color}" }
-              ^ Style/RedundantInterpolation: Style/RedundantInterpolation offense.
+             ^^^^^^^^^^^^^^ Style/RedundantInterpolation: Prefer `to_s` over string interpolation.

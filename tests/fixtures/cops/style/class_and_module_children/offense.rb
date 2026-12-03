@@ -1,7 +1,7 @@
 module Admin::Members
-^ Style/ClassAndModuleChildren: Style/ClassAndModuleChildren offense.
+       ^^^^^^^^^^^^^^ Style/ClassAndModuleChildren: Use nested module/class definitions instead of compact style.
 end
 
 class Foo::Bar
-^ Style/ClassAndModuleChildren: Style/ClassAndModuleChildren offense.
+      ^^^^^^^^ Style/ClassAndModuleChildren: Use nested module/class definitions instead of compact style.
 end
