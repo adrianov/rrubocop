@@ -1,0 +1,1 @@
+allow(foo).to receive(:bar).never

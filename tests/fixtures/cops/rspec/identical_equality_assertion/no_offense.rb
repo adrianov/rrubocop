@@ -1,0 +1,1 @@
+expect(foo.bar).to eq(2)

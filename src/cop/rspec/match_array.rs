@@ -1,24 +1,59 @@
-//! RSpec/MatchArray — breadth-first tree-sitter port.
+//! RSpec/MatchArray — `match_array([…])` → `contain_exactly(…)`.
 
 use tree_sitter::Node;
 
+use crate::cop::rspec::helpers::RSPEC_INCLUDE;
+use crate::cop::shared::{
+    argument_nodes, call_method_name, node_text, push_replace,
+};
 use crate::cop::{Cop, CopConfig};
+use crate::correction::Correction;
 use crate::diagnostic::Diagnostic;
 use crate::parse::source::SourceFile;
 
 pub struct MatchArray;
+
+const MSG: &str = "Prefer `contain_exactly` when matching an array literal.";
+
+fn array_literal_items(source: &SourceFile, node: Node<'_>) -> Option<String> {
+    let args = argument_nodes(node);
+    let first = args.first().filter(|a| a.kind() == "array")?;
+    if first.start_byte().checked_sub(1).is_some_and(|b| {
+        source.as_bytes().get(b) == Some(&b'%')
+    }) {
+        return None;
+    }
+    let mut cur = first.walk();
+    let items: Vec<_> = first
+        .named_children(&mut cur)
+        .filter(|n| n.kind() != ",")
+        .map(|n| node_text(source, n))
+        .collect();
+    if items.is_empty() {
+        return None;
+    }
+    Some(format!("contain_exactly({})", items.join(", ")))
+}
 
 impl Cop for MatchArray {
     fn name(&self) -> &'static str {
         "RSpec/MatchArray"
     }
 
-    fn redundant_disable_audit(&self) -> bool {
-        false
+    fn default_include(&self) -> &'static [&'static str] {
+        RSPEC_INCLUDE
     }
 
-    fn default_include(&self) -> &'static [&'static str] {
-        &["**/*_spec.rb", "**/spec/**/*"]
+    fn supports_autocorrect(&self) -> bool {
+        true
+    }
+
+    fn interested_node_kinds(&self) -> &'static [&'static str] {
+        &["call", "command"]
+    }
+
+    fn interested_call_names(&self) -> &'static [&'static [u8]] {
+        &[b"match_array"]
     }
 
     fn check_node(
@@ -27,9 +62,40 @@ impl Cop for MatchArray {
         node: Node<'_>,
         _config: &CopConfig,
         diagnostics: &mut Vec<Diagnostic>,
-        _corrections: Option<&mut Vec<crate::correction::Correction>>,
+        mut corrections: Option<&mut Vec<Correction>>,
     ) {
-        // Breadth-first stub: not implemented — avoid method-name false positives.
-        let _ = (source, node, diagnostics);
+        if call_method_name(source, node) != Some(b"match_array") {
+            return;
+        }
+        let Some(repl) = array_literal_items(source, node) else {
+            return;
+        };
+        let (line, col) = source.offset_to_line_col(node.start_byte());
+        let mut diag = self.diagnostic(source, line, col, MSG.into());
+        if push_replace(
+            &mut corrections,
+            node.start_byte(),
+            node.end_byte(),
+            repl,
+            self.name(),
+        ) {
+            diag.corrected = true;
+        }
+        diagnostics.push(diag);
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    crate::cop_fixture_tests!(MatchArray, "cops/rspec/match_array");
+
+    #[test]
+    fn empty_array_no_offense() {
+        crate::testutil::assert_cop_no_offenses_full(
+            &MatchArray,
+            b"expect(x).to match_array([])\n",
+        );
     }
 }

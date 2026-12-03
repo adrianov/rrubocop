@@ -1,0 +1,1 @@
+it { is_expected.to be_truthy }

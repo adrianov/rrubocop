@@ -1,5 +1,8 @@
 //! Shared helpers for RSpec cops (tree-sitter).
 
+mod dupes;
+mod group_body;
+mod metadata_key;
 mod top_level;
 
 use tree_sitter::Node;
@@ -7,6 +10,9 @@ use tree_sitter::Node;
 use crate::cop::shared::{call_method_name, call_receiver, node_bytes};
 use crate::parse::source::SourceFile;
 
+pub use dupes::{earliest_line, method_loc, other_lines, stmt_line};
+pub use group_body::{block_inner, group_stmts};
+pub use metadata_key::from_call as metadata_key_from_call;
 pub use top_level::{
     inside_spec_group, is_top_level_group, node_in_top_level_group, top_level_groups,
 };
@@ -49,6 +55,27 @@ const SHARED_GROUPS: &[&[u8]] = &[
 ];
 
 const LETS: &[&[u8]] = &[b"let", b"let!", b"subject", b"subject!"];
+
+#[allow(dead_code)]
+const HOOKS: &[&[u8]] = &[
+    b"before",
+    b"after",
+    b"around",
+    b"prepend_before",
+    b"append_before",
+    b"prepend_after",
+    b"append_after",
+];
+
+const RUNNERS: &[&[u8]] = &[b"to", b"not_to", b"to_not"];
+
+#[allow(dead_code)]
+const EXPECTATIONS: &[&[u8]] = &[
+    b"expect",
+    b"is_expected",
+    b"expect_any_instance_of",
+    b"expect_any_instance",
+];
 
 /// Example / group / shared / hook methods that accept RSpec metadata.
 pub const METADATA_CALLS: &[&[u8]] = &[
@@ -105,6 +132,71 @@ pub fn is_metadata_host(name: &[u8]) -> bool {
 
 pub fn is_let_helper(name: &[u8]) -> bool {
     LETS.iter().any(|&e| e == name)
+}
+
+pub fn is_hook(name: &[u8]) -> bool {
+    HOOKS.iter().any(|&e| e == name)
+}
+
+pub fn is_runner(name: &[u8]) -> bool {
+    RUNNERS.iter().any(|&e| e == name)
+}
+
+#[allow(dead_code)]
+pub fn is_expectation(name: &[u8]) -> bool {
+    EXPECTATIONS.iter().any(|&e| e == name)
+}
+
+#[allow(dead_code)]
+pub fn is_subject_helper(name: &[u8]) -> bool {
+    matches!(name, b"subject" | b"subject!")
+}
+
+/// True when `node` is nested inside an example (`it`/`specify`/…) block.
+pub fn inside_example(source: &SourceFile, node: Node<'_>) -> bool {
+    let mut p = node.parent();
+    while let Some(cur) = p {
+        if matches!(cur.kind(), "do_block" | "block")
+            && cur
+                .parent()
+                .is_some_and(|call| bare_rspec_call(source, call).is_some_and(is_example))
+        {
+            return true;
+        }
+        p = cur.parent();
+    }
+    false
+}
+
+/// True when the line after `end_node` is blank or `end` (group closing).
+#[allow(dead_code)]
+pub fn has_blank_or_end_after(source: &SourceFile, end_node: Node<'_>) -> bool {
+    let end_line = source.offset_to_line_col(end_node.end_byte()).0;
+    let Some(next_start) = source.line_start(end_line + 1) else {
+        return true;
+    };
+    let bytes = source.as_bytes();
+    let next = std::str::from_utf8(
+        &bytes[next_start..source.line_start(end_line + 2).unwrap_or(bytes.len())],
+    )
+    .unwrap_or("")
+    .trim();
+    next.is_empty() || next == "end"
+}
+
+#[allow(dead_code)]
+fn last_named_non_comment(parent: Node<'_>) -> Option<Node<'_>> {
+    (0..parent.named_child_count())
+        .rev()
+        .find_map(|i| parent.named_child(i as u32).filter(|c| c.kind() != "comment"))
+}
+
+/// True when `node` is the last statement in its parent begin/body.
+#[allow(dead_code)]
+pub fn last_sibling(node: Node<'_>) -> bool {
+    node.parent()
+        .and_then(last_named_non_comment)
+        .is_none_or(|c| c.id() == node.id())
 }
 
 pub fn bare_rspec_call<'a>(source: &'a SourceFile, node: Node<'_>) -> Option<&'a [u8]> {

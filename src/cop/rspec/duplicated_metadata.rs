@@ -1,35 +1,57 @@
-//! RSpec/DuplicatedMetadata — breadth-first tree-sitter port.
+//! RSpec/DuplicatedMetadata — avoid duplicated metadata symbols.
 
 use tree_sitter::Node;
 
+use crate::cop::rspec::helpers::RSPEC_INCLUDE;
+use crate::cop::rspec::metadata_args;
+use crate::cop::shared::{node_bytes, push_replace};
 use crate::cop::{Cop, CopConfig};
+use crate::correction::Correction;
 use crate::diagnostic::Diagnostic;
 use crate::parse::source::SourceFile;
 
 pub struct DuplicatedMetadata;
+const MSG: &str = "Avoid duplicated metadata.";
+
+fn strip_left_comma(bytes: &[u8], start: usize) -> usize {
+    let mut i = start;
+    while i > 0 && bytes[i - 1].is_ascii_whitespace() { i -= 1; }
+    if i > 0 && bytes[i - 1] == b',' { i -= 1; }
+    while i > 0 && bytes[i - 1].is_ascii_whitespace() { i -= 1; }
+    i
+}
 
 impl Cop for DuplicatedMetadata {
-    fn name(&self) -> &'static str {
-        "RSpec/DuplicatedMetadata"
-    }
-
-    fn redundant_disable_audit(&self) -> bool {
-        false
-    }
-
-    fn default_include(&self) -> &'static [&'static str] {
-        &["**/*_spec.rb", "**/spec/**/*"]
-    }
+    fn name(&self) -> &'static str { "RSpec/DuplicatedMetadata" }
+    fn default_include(&self) -> &'static [&'static str] { RSPEC_INCLUDE }
+    fn supports_autocorrect(&self) -> bool { true }
+    fn interested_node_kinds(&self) -> &'static [&'static str] { &["call", "command"] }
 
     fn check_node(
-        &self,
-        source: &SourceFile,
-        node: Node<'_>,
-        _config: &CopConfig,
-        diagnostics: &mut Vec<Diagnostic>,
-        _corrections: Option<&mut Vec<crate::correction::Correction>>,
+        &self, source: &SourceFile, node: Node<'_>, _config: &CopConfig,
+        diagnostics: &mut Vec<Diagnostic>, mut corrections: Option<&mut Vec<Correction>>,
     ) {
-        // Breadth-first stub: not implemented — avoid method-name false positives.
-        let _ = (source, node, diagnostics);
+        let Some(md) = metadata_args::from_call(source, node) else { return; };
+        let mut seen = Vec::new();
+        for sym in md.symbols {
+            let key = node_bytes(source, sym).to_vec();
+            if seen.iter().any(|s: &Vec<u8>| s == &key) {
+                let (line, col) = source.offset_to_line_col(sym.start_byte());
+                let mut diag = self.diagnostic(source, line, col, MSG.into());
+                let start = strip_left_comma(source.as_bytes(), sym.start_byte());
+                if push_replace(&mut corrections, start, sym.end_byte(), "", self.name()) {
+                    diag.corrected = true;
+                }
+                diagnostics.push(diag);
+            } else {
+                seen.push(key);
+            }
+        }
     }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+    crate::cop_fixture_tests!(DuplicatedMetadata, "cops/rspec/duplicated_metadata");
 }
