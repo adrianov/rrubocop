@@ -194,8 +194,7 @@ impl Cop for RepeatedSubjectCall {
         if !bare_rspec_call(source, node).is_some_and(is_group) {
             return;
         }
-        let mut names = Vec::new();
-        walk_group(source, node, &mut names, self, diagnostics);
+        walk_group(source, node, &mut Vec::new(), self, diagnostics);
     }
 }
 

@@ -36,8 +36,13 @@ fn report_dup(
 ) {
     let (line, col) = source.offset_to_line_col(sym.start_byte());
     let mut diag = cop.diagnostic(source, line, col, MSG.into());
-    let start = strip_left_comma(source.as_bytes(), sym.start_byte());
-    if push_replace(corrections, start, sym.end_byte(), "", cop.name()) {
+    if push_replace(
+        corrections,
+        strip_left_comma(source.as_bytes(), sym.start_byte()),
+        sym.end_byte(),
+        "",
+        cop.name(),
+    ) {
         diag.corrected = true;
     }
     diagnostics.push(diag);

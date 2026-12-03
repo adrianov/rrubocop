@@ -36,8 +36,13 @@ impl Cop for EmptyMetadata {
         if hash.named_child_count() > 0 { return; }
         let (line, col) = source.offset_to_line_col(hash.start_byte());
         let mut diag = self.diagnostic(source, line, col, MSG.into());
-        let start = strip_left_comma(source.as_bytes(), hash.start_byte());
-        if push_replace(&mut corrections, start, hash.end_byte(), "", self.name()) {
+        if push_replace(
+            &mut corrections,
+            strip_left_comma(source.as_bytes(), hash.start_byte()),
+            hash.end_byte(),
+            "",
+            self.name(),
+        ) {
             diag.corrected = true;
         }
         diagnostics.push(diag);

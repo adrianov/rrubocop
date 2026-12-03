@@ -32,8 +32,7 @@ fn report(
     diagnostics: &mut Vec<Diagnostic>,
     corrections: &mut Option<&mut Vec<Correction>>,
 ) {
-    let call = node.parent().unwrap_or(node);
-    let (line, col) = source.offset_to_line_col(call.start_byte());
+    let (line, col) = source.offset_to_line_col(node.parent().unwrap_or(node).start_byte());
     let subject = std::str::from_utf8(name).unwrap_or("subject");
     let mut diag = cop.diagnostic(
         source,
@@ -75,8 +74,9 @@ impl Cop for EmptyLineAfterSubject {
         let Some(name) = subject_name(source, node) else {
             return;
         };
-        let call = node.parent().unwrap_or(node);
-        if !inside_spec_group(source, call) || has_blank_or_end_after(source, node) {
+        if !inside_spec_group(source, node.parent().unwrap_or(node))
+            || has_blank_or_end_after(source, node)
+        {
             return;
         }
         report(self, source, node, name, diagnostics, &mut corrections);

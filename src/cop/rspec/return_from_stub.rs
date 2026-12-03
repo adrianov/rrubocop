@@ -77,8 +77,9 @@ impl Cop for ReturnFromStub {
         if !block_has_receive_stub(source, node) || !static_block_body(node) {
             return;
         }
-        let brace = node.child_by_field_name("begin").unwrap_or(node);
-        let (line, col) = source.offset_to_line_col(brace.start_byte());
+        let (line, col) = source.offset_to_line_col(
+            node.child_by_field_name("begin").unwrap_or(node).start_byte(),
+        );
         diagnostics.push(self.diagnostic(source, line, col, MSG.into()));
     }
 }

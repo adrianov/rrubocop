@@ -144,8 +144,7 @@ fn report(
     diagnostics: &mut Vec<Diagnostic>,
     corrections: &mut Option<&mut Vec<Correction>>,
 ) {
-    let at = highlight_node(source, node, style);
-    let (line, col) = source.offset_to_line_col(at.start_byte());
+    let (line, col) = source.offset_to_line_col(highlight_node(source, node, style).start_byte());
     let mut diag = cop.diagnostic(source, line, col, msg(style).into());
     if let Some((start, end, repl)) = autocorrect_range(source, node) {
         if push_replace(corrections, start, end, repl, cop.name()) {

@@ -30,9 +30,13 @@ impl Cop for VariableName {
         let Some(name) = first_sym_arg(source, node) else { return; };
         if is_snake(name) { return; }
         // approximate column on the name arg
-        let args = crate::cop::shared::argument_nodes(node);
-        let at = args.first().copied().unwrap_or(node);
-        let (line, col) = source.offset_to_line_col(at.start_byte());
+        let (line, col) = source.offset_to_line_col(
+            crate::cop::shared::argument_nodes(node)
+                .first()
+                .copied()
+                .unwrap_or(node)
+                .start_byte(),
+        );
         diagnostics.push(self.diagnostic(source, line, col, MSG.into()));
     }
 }

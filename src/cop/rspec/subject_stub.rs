@@ -148,16 +148,6 @@ fn walk_group(
     names.truncate(base);
 }
 
-fn scan_root(
-    source: &SourceFile,
-    node: Node<'_>,
-    cop: &SubjectStub,
-    diagnostics: &mut Vec<Diagnostic>,
-) {
-    let mut names = Vec::new();
-    walk_group(source, node, &mut names, cop, diagnostics);
-}
-
 impl Cop for SubjectStub {
     fn name(&self) -> &'static str {
         "RSpec/SubjectStub"
@@ -180,7 +170,7 @@ impl Cop for SubjectStub {
         _corrections: Option<&mut Vec<crate::correction::Correction>>,
     ) {
         if bare_rspec_call(source, node).is_some_and(is_group) {
-            scan_root(source, node, self, diagnostics);
+            walk_group(source, node, &mut Vec::new(), self, diagnostics);
         }
     }
 }

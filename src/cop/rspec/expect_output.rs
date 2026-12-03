@@ -49,8 +49,7 @@ fn inside_example(source: &SourceFile, node: Node<'_>) -> bool {
 }
 
 fn hook_runs_per_example(source: &SourceFile, call: Node<'_>) -> bool {
-    let first = argument_nodes(call).into_iter().next();
-    let scope = first.and_then(|a| {
+    let scope = argument_nodes(call).into_iter().next().and_then(|a| {
         if matches!(a.kind(), "simple_symbol" | "symbol") {
             let b = node_bytes(source, a);
             Some(b.strip_prefix(b":").unwrap_or(b))
@@ -115,8 +114,9 @@ impl Cop for ExpectOutput {
         if !in_example_scope(source, node) {
             return;
         }
-        let left = node.child_by_field_name("left").unwrap_or(node);
-        let (line, col) = source.offset_to_line_col(left.start_byte());
+        let (line, col) = source.offset_to_line_col(
+            node.child_by_field_name("left").unwrap_or(node).start_byte(),
+        );
         diagnostics.push(self.diagnostic(
             source,
             line,
