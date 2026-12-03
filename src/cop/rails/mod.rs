@@ -1,3 +1,5 @@
+mod util;
+
 mod active_record_aliases;
 mod active_record_override;
 mod active_support_aliases;
