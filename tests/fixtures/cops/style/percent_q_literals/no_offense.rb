@@ -1,2 +1,7 @@
-%q[Mix the foo into the baz.]
-%Q[hi #{name}]
+%q(hi)
+%Q(#{1 + 2})
+%q(#{1 + 2})
+%Q(\t)
+%q(\t)
+'hi'
+"hi"

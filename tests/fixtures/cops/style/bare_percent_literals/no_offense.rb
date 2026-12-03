@@ -1,3 +1,5 @@
 %(hello)
 %{She said: 'Hi'}
-%q(phone LIKE '{"p":"%')
+%q(hi)
+"#{file}hi"
+'hi'

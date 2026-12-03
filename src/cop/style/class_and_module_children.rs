@@ -2,7 +2,9 @@
 
 use tree_sitter::Node;
 
+use crate::cop::style::heuristics::{ClassModuleStyleHit, class_and_module_children_hit};
 use crate::cop::{Cop, CopConfig};
+use crate::correction::Correction;
 use crate::diagnostic::Diagnostic;
 use crate::parse::source::SourceFile;
 
@@ -16,6 +18,14 @@ impl Cop for ClassAndModuleChildren {
         "Style/ClassAndModuleChildren"
     }
 
+    fn supports_autocorrect(&self) -> bool {
+        true
+    }
+
+    fn safe_autocorrect(&self) -> bool {
+        false
+    }
+
     fn interested_node_kinds(&self) -> &'static [&'static str] {
         &["class", "module"]
     }
@@ -26,117 +36,182 @@ impl Cop for ClassAndModuleChildren {
         node: Node<'_>,
         config: &CopConfig,
         diagnostics: &mut Vec<Diagnostic>,
-        _corrections: Option<&mut Vec<crate::correction::Correction>>,
+        mut corrections: Option<&mut Vec<Correction>>,
     ) {
-        let style = style_for(node, config);
-        if node.kind() == "class" && has_superclass(node) && style != "nested" {
-            return;
-        }
-        let Some(name) = node.child_by_field_name("name") else {
+        let Some(hit) = class_and_module_children_hit(source, node, config) else {
             return;
         };
-        // RuboCop: skip `::Foo` (namespace is cbase).
-        if single_cbase(name) {
-            return;
-        }
-        if !const_namespace(name) {
-            return;
-        }
-        if inside_class_or_module(node) {
-            return;
-        }
-        match style {
-            "nested" if compact_name(name) => report(self, source, name, NESTED_MSG, diagnostics),
-            "compact" if needs_compacting(node) => {
-                report(self, source, name, COMPACT_MSG, diagnostics)
+        let name = node.child_by_field_name("name").unwrap_or(node);
+        let (line, col) = source.offset_to_line_col(name.start_byte());
+        let mut diag = self.diagnostic(
+            source,
+            line,
+            col,
+            match hit {
+                ClassModuleStyleHit::PreferNested => NESTED_MSG,
+                ClassModuleStyleHit::PreferCompact => COMPACT_MSG,
             }
-            _ => {}
+            .to_string(),
+        );
+        diag.highlight_length = name.end_byte().saturating_sub(name.start_byte()).max(1);
+        if hit == ClassModuleStyleHit::PreferNested
+            && nest_definition(self, source, node, &mut corrections)
+        {
+            diag.corrected = true;
         }
+        diagnostics.push(diag);
     }
 }
 
-fn style_for<'a>(node: Node<'_>, config: &'a CopConfig) -> &'a str {
-    let key = if node.kind() == "class" {
-        "EnforcedStyleForClasses"
-    } else {
-        "EnforcedStyleForModules"
-    };
-    let specific = config.get_str(key, "");
-    if specific.is_empty() {
-        config.get_str("EnforcedStyle", "nested")
-    } else {
-        specific
-    }
-}
-
-fn has_superclass(node: Node<'_>) -> bool {
-    node.child_by_field_name("superclass").is_some()
-}
-
-/// True when this definition sits inside another class/module (RuboCop parent check).
-fn inside_class_or_module(node: Node<'_>) -> bool {
-    let mut parent = node.parent();
-    while let Some(p) = parent {
-        if matches!(p.kind(), "class" | "module") {
-            return true;
-        }
-        if p.kind() == "program" {
-            break;
-        }
-        parent = p.parent();
-    }
-    false
-}
-
-fn const_namespace(name: Node<'_>) -> bool {
-    match name.kind() {
-        "constant" => true,
-        "scope_resolution" => name.child_by_field_name("scope").is_none_or(const_namespace),
-        _ => false,
-    }
-}
-
-fn single_cbase(name: Node<'_>) -> bool {
-    name.kind() == "scope_resolution" && name.child_by_field_name("scope").is_none()
-}
-
-fn compact_name(name: Node<'_>) -> bool {
-    name.kind() == "scope_resolution" && !single_cbase(name)
-}
-
-fn needs_compacting(node: Node<'_>) -> bool {
-    let Some(body) = node.child_by_field_name("body") else {
-        return false;
-    };
-    sole_class_or_module(body).is_some()
-}
-
-fn sole_class_or_module(body: Node<'_>) -> Option<Node<'_>> {
-    match body.kind() {
-        "class" | "module" => Some(body),
-        "body_statement" => {
-            let mut cur = body.walk();
-            let kids: Vec<_> = body.named_children(&mut cur).collect();
-            match kids.as_slice() {
-                [only] if matches!(only.kind(), "class" | "module") => Some(*only),
-                _ => None,
-            }
-        }
-        _ => None,
-    }
-}
-
-fn report(
+fn nest_definition(
     cop: &ClassAndModuleChildren,
     source: &SourceFile,
-    name: Node<'_>,
-    msg: &str,
-    diagnostics: &mut Vec<Diagnostic>,
+    node: Node<'_>,
+    corrections: &mut Option<&mut Vec<Correction>>,
+) -> bool {
+    let Some(corr) = corrections.as_mut() else {
+        return false;
+    };
+    let Some(double_colon) = node
+        .child_by_field_name("name")
+        .and_then(first_double_colon)
+    else {
+        return false;
+    };
+    let indent = leading_spaces(source, node);
+    let inner = format!("{indent}  ");
+    let keyword = node.kind();
+    push_corr(
+        corr,
+        cop,
+        double_colon.start_byte(),
+        double_colon.end_byte(),
+        format!("\n{inner}{keyword} "),
+    );
+    rewrite_outer_keyword(corr, cop, source, node, keyword);
+    push_trailing_end(corr, cop, node, &inner, &indent);
+    true
+}
+
+fn push_trailing_end(
+    corr: &mut Vec<Correction>,
+    cop: &ClassAndModuleChildren,
+    node: Node<'_>,
+    inner: &str,
+    indent: &str,
 ) {
-    let (line, col) = source.offset_to_line_col(name.start_byte());
-    let mut diag = cop.diagnostic(source, line, col, msg.to_string());
-    diag.highlight_length = name.end_byte() - name.start_byte();
-    diagnostics.push(diag);
+    let Some(end_kw) = end_keyword(node) else {
+        return;
+    };
+    push_corr(
+        corr,
+        cop,
+        end_kw.start_byte(),
+        end_kw.end_byte(),
+        format!("{inner}end\n{indent}end"),
+    );
+}
+
+fn push_corr(
+    corr: &mut Vec<Correction>,
+    cop: &ClassAndModuleChildren,
+    start: usize,
+    end: usize,
+    replacement: String,
+) {
+    corr.push(Correction {
+        start,
+        end,
+        replacement,
+        cop_name: cop.name(),
+        cop_index: 0,
+    });
+}
+
+fn rewrite_outer_keyword(
+    corr: &mut Vec<Correction>,
+    cop: &ClassAndModuleChildren,
+    source: &SourceFile,
+    node: Node<'_>,
+    keyword: &str,
+) {
+    let outer = namespace_keyword(source, node);
+    if outer == keyword {
+        return;
+    }
+    if let Some(kw) = keyword_node(node) {
+        push_corr(corr, cop, kw.start_byte(), kw.end_byte(), outer.to_string());
+    }
+}
+
+fn first_double_colon(name: Node<'_>) -> Option<Node<'_>> {
+    if name.kind() != "scope_resolution" {
+        return None;
+    }
+    let mut walk = name.walk();
+    name.children(&mut walk)
+        .find(|c| !c.is_named() && c.kind() == "::")
+}
+
+fn keyword_node(node: Node<'_>) -> Option<Node<'_>> {
+    let mut cur = node.walk();
+    node.children(&mut cur)
+        .find(|c| !c.is_named() && matches!(c.kind(), "class" | "module"))
+}
+
+fn end_keyword(node: Node<'_>) -> Option<Node<'_>> {
+    let mut cur = node.walk();
+    node.children(&mut cur)
+        .filter(|c| !c.is_named() && c.kind() == "end")
+        .last()
+}
+
+fn leading_spaces(source: &SourceFile, node: Node<'_>) -> String {
+    let (line, _) = source.offset_to_line_col(node.start_byte());
+    let Some(start) = source.line_start(line) else {
+        return String::new();
+    };
+    let bytes = source.as_bytes();
+    let mut i = start;
+    while i < node.start_byte() && matches!(bytes.get(i), Some(b' ' | b'\t')) {
+        i += 1;
+    }
+    String::from_utf8_lossy(&bytes[start..i]).into_owned()
+}
+
+fn namespace_keyword<'a>(source: &'a SourceFile, node: Node<'_>) -> &'a str {
+    let Some(name) = node.child_by_field_name("name") else {
+        return "module";
+    };
+    let Some(scope) = leftmost_scope(name) else {
+        return "module";
+    };
+    let scope_bytes = &source.as_bytes()[scope.start_byte()..scope.end_byte()];
+    let mut prev = node.prev_named_sibling();
+    while let Some(sib) = prev {
+        if sib.kind() == "class" {
+            if let Some(sib_name) = sib.child_by_field_name("name") {
+                let sib_bytes = &source.as_bytes()[sib_name.start_byte()..sib_name.end_byte()];
+                if sib_bytes == scope_bytes {
+                    return "class";
+                }
+            }
+        }
+        prev = sib.prev_named_sibling();
+    }
+    "module"
+}
+
+fn leftmost_scope(name: Node<'_>) -> Option<Node<'_>> {
+    let mut cur = name;
+    while cur.kind() == "scope_resolution" {
+        match cur.child_by_field_name("scope") {
+            Some(scope) if scope.kind() == "scope_resolution" => cur = scope,
+            Some(scope) => return Some(scope),
+            None => return None,
+        }
+    }
+    None
 }
 
 #[cfg(test)]

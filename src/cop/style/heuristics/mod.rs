@@ -1,19 +1,24 @@
+#![allow(dead_code)]
 //! Heuristic matchers for breadth-first Style cops.
+
+mod calls;
+pub use calls::ClassModuleStyleHit;
+pub use calls::class_and_module_children_hit;
 
 mod collections;
 #[allow(unused_imports)]
 pub use collections::matches_empty_heredoc;
 pub use collections::matches_hash_syntax;
-#[allow(unused_imports)]
-pub use collections::matches_symbol_array;
-#[allow(unused_imports)]
-pub use collections::matches_word_array;
 
 mod control;
 #[allow(unused_imports)]
 pub use control::matches_if_with_semicolon;
 #[allow(unused_imports)]
 pub use control::matches_one_line_conditional;
+#[allow(unused_imports)]
+pub use control::matches_stabby_lambda_parentheses;
+#[allow(unused_imports)]
+pub use control::matches_ternary_parentheses;
 
 mod invertible_unless_condition;
 pub use invertible_unless_condition::matches_invertible_unless_condition;
@@ -31,6 +36,7 @@ pub(crate) use string_literals::double_quotes_required;
 pub use string_literals::matches_string_literals;
 
 mod redundant_misc;
+#[allow(unused_imports)]
 pub use redundant_misc::matches_redundant_capital_w;
 
 mod identical_branches;
@@ -40,13 +46,3 @@ pub use identical_branches::matches_identical_conditional_branches;
 
 mod explicit_block_argument;
 pub use explicit_block_argument::matches_explicit_block_argument;
-
-mod stubs;
-pub use stubs::matches_block_delimiters;
-pub use stubs::matches_class_methods_definitions;
-pub use stubs::matches_conditional_assignment;
-pub use stubs::matches_if_inside_else;
-pub use stubs::matches_if_with_boolean_literal_branches;
-pub use stubs::matches_line_end_concatenation;
-pub use stubs::matches_method_call_with_args_parentheses;
-pub use stubs::matches_multiline_memoization;

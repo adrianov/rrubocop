@@ -1,8 +1,7 @@
-foo ? bar : baz
-bar if foo
-if foo then bar end
-if foo
-  bar
+cond ? run : dont
+if cond then run end
+if cond
+  run
 else
-  baz
+  dont
 end

@@ -11,10 +11,6 @@ use crate::correction::Correction;
 use crate::diagnostic::Diagnostic;
 use crate::parse::source::SourceFile;
 
-// Keep stub export live; heuristics/stubs.rs is owned by other agents.
-const _: fn(&crate::parse::source::SourceFile, tree_sitter::Node<'_>, &crate::cop::CopConfig) -> bool =
-    crate::cop::style::heuristics::matches_method_call_with_args_parentheses;
-
 pub struct MethodCallWithArgsParentheses;
 
 const MSG: &str = "Use parentheses for method calls with arguments.";
