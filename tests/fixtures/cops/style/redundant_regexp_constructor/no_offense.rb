@@ -1,0 +1,2 @@
+/foo/
+Regexp.new('foo')

@@ -1,10 +1,15 @@
-//! Style/NonNilCheck — breadth-first tree-sitter port.
+//! Style/NonNilCheck — prefer `!x.nil?` (or bare `x`) over `x != nil`.
+
+mod detect;
 
 use tree_sitter::Node;
 
+use crate::cop::shared::push_replace;
 use crate::cop::{Cop, CopConfig};
+use crate::correction::Correction;
 use crate::diagnostic::Diagnostic;
 use crate::parse::source::SourceFile;
+use detect::offense;
 
 pub struct NonNilCheck;
 
@@ -13,19 +18,42 @@ impl Cop for NonNilCheck {
         "Style/NonNilCheck"
     }
 
-    fn redundant_disable_audit(&self) -> bool {
-        false
+    fn supports_autocorrect(&self) -> bool {
+        true
+    }
+
+    fn interested_node_kinds(&self) -> &'static [&'static str] {
+        &["binary"]
     }
 
     fn check_node(
         &self,
         source: &SourceFile,
         node: Node<'_>,
-        _config: &CopConfig,
+        config: &CopConfig,
         diagnostics: &mut Vec<Diagnostic>,
-        _corrections: Option<&mut Vec<crate::correction::Correction>>,
+        mut corrections: Option<&mut Vec<Correction>>,
     ) {
-        // Breadth-first stub: not implemented — avoid method-name false positives.
-        let _ = (source, node, diagnostics);
+        let Some((msg, rep)) = offense(source, node, config) else {
+            return;
+        };
+        let (line, col) = source.offset_to_line_col(node.start_byte());
+        let mut diag = self.diagnostic(source, line, col, msg);
+        if push_replace(
+            &mut corrections,
+            node.start_byte(),
+            node.end_byte(),
+            rep,
+            self.name(),
+        ) {
+            diag.corrected = true;
+        }
+        diagnostics.push(diag);
     }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+    crate::cop_fixture_tests!(NonNilCheck, "cops/style/non_nil_check");
 }
