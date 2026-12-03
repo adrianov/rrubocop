@@ -1,2 +1,2 @@
 name = %q(Bruce Wayne)
-       ^^^^^^^^^^^^^^^ Style/RedundantPercentQ: Style/RedundantPercentQ offense.
+       ^^^^^^^^^^^^^^^ Style/RedundantPercentQ: Use `%q` only for strings that contain both single quotes and double quotes.

@@ -1,8 +1,5 @@
 //! Heuristic matchers for breadth-first Style cops.
 
-mod calls;
-pub use calls::matches_class_and_module_children;
-
 mod collections;
 pub use collections::matches_empty_heredoc;
 pub use collections::matches_hash_syntax;
@@ -12,8 +9,6 @@ pub use collections::matches_word_array;
 mod control;
 pub use control::matches_if_with_semicolon;
 pub use control::matches_one_line_conditional;
-pub use control::matches_stabby_lambda_parentheses;
-pub use control::matches_ternary_parentheses;
 
 mod invertible_unless_condition;
 pub use invertible_unless_condition::matches_invertible_unless_condition;
@@ -29,10 +24,6 @@ pub use string_literals::matches_string_literals;
 
 mod redundant_misc;
 pub use redundant_misc::matches_redundant_capital_w;
-pub use redundant_misc::matches_redundant_double_splat_hash_braces;
-pub use redundant_misc::matches_redundant_heredoc_delimiter_quotes;
-pub use redundant_misc::matches_redundant_interpolation;
-pub use redundant_misc::matches_redundant_percent_q;
 
 mod identical_branches;
 pub use identical_branches::identical_branch_nodes;
