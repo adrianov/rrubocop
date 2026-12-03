@@ -68,10 +68,10 @@ fn report_bucket(
     }
 }
 
-fn collect_examples(
+fn collect_examples<'a>(
     source: &SourceFile,
-    body: Node<'_>,
-    buckets: &mut HashMap<String, Vec<(Node<'_>, usize)>>,
+    body: Node<'a>,
+    buckets: &mut HashMap<String, Vec<(Node<'a>, usize)>>,
 ) {
     for stmt in group_stmts(body) {
         if !matches!(stmt.kind(), "call" | "command") {

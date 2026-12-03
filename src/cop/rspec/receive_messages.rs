@@ -1,8 +1,10 @@
 //! RSpec/ReceiveMessages — merge multiple `receive` stubs with `receive_messages`.
 
+use std::collections::HashMap;
+
 use tree_sitter::Node;
 
-use crate::cop::rspec::helpers::{RSPEC_INCLUDE, bare_rspec_call, is_group, is_hook};
+use crate::cop::rspec::helpers::{RSPEC_INCLUDE, bare_rspec_call, block_inner, group_stmts, is_group, is_hook, other_lines};
 use crate::cop::shared::{argument_nodes, call_method_name, call_receiver, node_bytes};
 use crate::cop::{Cop, CopConfig};
 use crate::diagnostic::Diagnostic;
@@ -10,16 +12,7 @@ use crate::parse::source::SourceFile;
 
 pub struct ReceiveMessages;
 
-fn group_stmts(body: Node<'_>) -> Vec<Node<'_>> {
-    if matches!(body.kind(), "body_statement" | "statements" | "block_body") {
-        let mut cur = body.walk();
-        body.named_children(&mut cur)
-            .filter(|c| c.kind() != "comment")
-            .collect()
-    } else {
-        vec![body]
-    }
-}
+type StubEntry = (usize, usize, Vec<u8>);
 
 fn find_receive<'a>(source: &SourceFile, mut node: Node<'a>) -> Option<Node<'a>> {
     for _ in 0..8 {
@@ -31,22 +24,77 @@ fn find_receive<'a>(source: &SourceFile, mut node: Node<'a>) -> Option<Node<'a>>
     None
 }
 
-fn allow_and_return(source: &SourceFile, stmt: Node<'_>) -> Option<(Vec<u8>, Vec<u8>)> {
+fn receive_sym(source: &SourceFile, chain: Node<'_>) -> Option<Vec<u8>> {
+    let receive = find_receive(source, chain)?;
+    let sym = argument_nodes(receive).into_iter().next()?;
+    Some(node_bytes(source, sym).to_vec())
+}
+
+fn allow_target<'a>(source: &SourceFile, stmt: Node<'a>) -> Option<Node<'a>> {
     if call_method_name(source, stmt) != Some(b"to") {
         return None;
     }
     let allow = call_receiver(stmt)?;
-    if call_method_name(source, allow) != Some(b"allow") {
-        return None;
-    }
-    let obj = argument_nodes(allow).into_iter().next()?;
+    (call_method_name(source, allow) == Some(b"allow")).then_some(allow)
+}
+
+fn and_return_sym(source: &SourceFile, stmt: Node<'_>) -> Option<Vec<u8>> {
     let chain = argument_nodes(stmt).into_iter().next()?;
     if call_method_name(source, chain) != Some(b"and_return") {
         return None;
     }
-    let receive = find_receive(source, chain)?;
-    let sym = argument_nodes(receive).into_iter().next()?;
-    Some((node_bytes(source, obj).to_vec(), node_bytes(source, sym).to_vec()))
+    receive_sym(source, chain)
+}
+
+fn allow_stub(source: &SourceFile, stmt: Node<'_>) -> Option<(Vec<u8>, Vec<u8>)> {
+    let allow = allow_target(source, stmt)?;
+    let obj = argument_nodes(allow).into_iter().next()?;
+    let sym = and_return_sym(source, stmt)?;
+    Some((node_bytes(source, obj).to_vec(), sym))
+}
+
+fn unique_syms(items: &[StubEntry]) -> Vec<StubEntry> {
+    let mut uniq = Vec::new();
+    for item in items {
+        if uniq.iter().all(|(_, _, s)| s != &item.2) {
+            uniq.push(item.clone());
+        }
+    }
+    uniq
+}
+
+fn stub_diag(
+    source: &SourceFile,
+    cop: &ReceiveMessages,
+    start: usize,
+    line: usize,
+    lines: &[usize],
+) -> Diagnostic {
+    let (row, col) = source.offset_to_line_col(start);
+    cop.diagnostic(
+        source,
+        row,
+        col,
+        format!(
+            "Use `receive_messages` instead of multiple stubs on lines {}.",
+            other_lines(lines, line).join(", ")
+        ),
+    )
+}
+
+fn report_obj_dupes(
+    cop: &ReceiveMessages,
+    source: &SourceFile,
+    uniq: &[StubEntry],
+    diagnostics: &mut Vec<Diagnostic>,
+) {
+    if uniq.len() < 2 {
+        return;
+    }
+    let lines: Vec<_> = uniq.iter().map(|(_, l, _)| *l).collect();
+    for &(start, line, _) in uniq.iter().skip(1) {
+        diagnostics.push(stub_diag(source, cop, start, line, &lines));
+    }
 }
 
 fn report_duplicates(
@@ -55,59 +103,20 @@ fn report_duplicates(
     cop: &ReceiveMessages,
     diagnostics: &mut Vec<Diagnostic>,
 ) {
-    let mut buckets: std::collections::HashMap<Vec<u8>, Vec<(usize, usize, Vec<u8>)>> =
-        std::collections::HashMap::new();
+    let mut buckets: HashMap<Vec<u8>, Vec<StubEntry>> = HashMap::new();
     for stmt in stmts {
-        let Some((obj, sym)) = allow_and_return(source, *stmt) else {
+        let Some((obj, sym)) = allow_stub(source, *stmt) else {
             continue;
         };
-        let line = source.offset_to_line_col(stmt.start_byte()).0;
-        buckets
-            .entry(obj)
-            .or_default()
-            .push((stmt.start_byte(), line, sym));
+        buckets.entry(obj).or_default().push((
+            stmt.start_byte(),
+            source.offset_to_line_col(stmt.start_byte()).0,
+            sym,
+        ));
     }
     for items in buckets.values() {
-        if items.len() < 2 {
-            continue;
-        }
-        let mut uniq: Vec<(usize, usize, Vec<u8>)> = Vec::new();
-        for item in items {
-            if uniq.iter().all(|(_, _, s)| s != &item.2) {
-                uniq.push(item.clone());
-            }
-        }
-        if uniq.len() < 2 {
-            continue;
-        }
-        let lines: Vec<_> = uniq.iter().map(|(_, l, _)| *l).collect();
-        for (start, line, _) in uniq.iter().skip(1) {
-            let other: Vec<_> = lines
-                .iter()
-                .filter(|l| **l != *line)
-                .map(|l| l.to_string())
-                .collect();
-            let (row, col) = source.offset_to_line_col(*start);
-            diagnostics.push(cop.diagnostic(
-                source,
-                row,
-                col,
-                format!(
-                    "Use `receive_messages` instead of multiple stubs on lines {}.",
-                    other.join(", ")
-                ),
-            ));
-        }
+        report_obj_dupes(cop, source, &unique_syms(items), diagnostics);
     }
-}
-
-fn block_inner(block: Node<'_>) -> Option<Node<'_>> {
-    block.child_by_field_name("body").or_else(|| {
-        let mut cur = block.walk();
-        block
-            .named_children(&mut cur)
-            .find(|c| matches!(c.kind(), "body_statement" | "block_body" | "statements"))
-    })
 }
 
 impl Cop for ReceiveMessages {

@@ -31,28 +31,96 @@ fn null_double<'a>(source: &SourceFile, node: Node<'a>) -> Option<Node<'a>> {
     (call_method_name(source, recv) == Some(b"instance_double")).then(|| recv)
 }
 
+fn expects_var(source: &SourceFile, expect: Node<'_>, var: &[u8]) -> bool {
+    argument_nodes(expect)
+        .into_iter()
+        .next()
+        .is_some_and(|a| a.kind() == "identifier" && node_bytes(source, a) == var)
+}
+
+fn have_received_matcher(source: &SourceFile, to_call: Node<'_>) -> bool {
+    argument_nodes(to_call)
+        .into_iter()
+        .next()
+        .is_some_and(|m| call_method_name(source, m) == Some(b"have_received"))
+}
+
 fn have_received_on(source: &SourceFile, body: Node<'_>, var: &[u8]) -> bool {
     let mut found = false;
     crate::cop::shared::for_each_descendant(body, |n| {
         if found || call_method_name(source, n) != Some(b"to") {
             return;
         }
-        let Some(expect) = call_receiver(n) else {
+        let Some(expect) = call_receiver(n).filter(|e| call_method_name(source, *e) == Some(b"expect"))
+        else {
             return;
         };
-        if call_method_name(source, expect) != Some(b"expect") {
+        if !expects_var(source, expect, var) || !have_received_matcher(source, n) {
             return;
         }
-        let arg = argument_nodes(expect).into_iter().next();
-        if !arg.is_some_and(|a| a.kind() == "identifier" && node_bytes(source, a) == var) {
-            return;
-        }
-        let matcher = argument_nodes(n).into_iter().next();
-        if matcher.is_some_and(|m| call_method_name(source, m) == Some(b"have_received")) {
-            found = true;
-        }
+        found = true;
     });
     found
+}
+
+fn correct_spy(
+    double_call: Node<'_>,
+    right: Node<'_>,
+    cop: &InstanceSpy,
+    diag: &mut Diagnostic,
+    corrections: &mut Option<&mut Vec<Correction>>,
+) {
+    let meth = method_node(double_call).unwrap_or(double_call);
+    if push_replace(
+        corrections,
+        meth.start_byte(),
+        meth.end_byte(),
+        "instance_spy",
+        cop.name(),
+    ) {
+        diag.corrected = true;
+    }
+    if right.end_byte() > double_call.end_byte()
+        && push_replace(
+            corrections,
+            double_call.end_byte(),
+            right.end_byte(),
+            "",
+            cop.name(),
+        )
+    {
+        diag.corrected = true;
+    }
+}
+
+fn check_assignment(
+    source: &SourceFile,
+    stmt: Node<'_>,
+    body: Node<'_>,
+    cop: &InstanceSpy,
+    diagnostics: &mut Vec<Diagnostic>,
+    corrections: &mut Option<&mut Vec<Correction>>,
+) {
+    let Some(var) = assignment_name(source, stmt) else {
+        return;
+    };
+    let Some(right) = stmt.child_by_field_name("right") else {
+        return;
+    };
+    let Some(double_call) = null_double(source, right) else {
+        return;
+    };
+    if !have_received_on(source, body, var) {
+        return;
+    }
+    let (line, col) = source.offset_to_line_col(
+        method_node(double_call)
+            .unwrap_or(double_call)
+            .start_byte(),
+    );
+    let mut diag = cop.diagnostic(source, line, col, MSG.into());
+    correct_spy(double_call, right, cop, &mut diag, corrections);
+    diagnostics.push(diag);
 }
 
 impl Cop for InstanceSpy {
@@ -88,45 +156,9 @@ impl Cop for InstanceSpy {
         };
         let mut cur = body.walk();
         for stmt in body.named_children(&mut cur) {
-            if stmt.kind() != "assignment" {
-                continue;
+            if stmt.kind() == "assignment" {
+                check_assignment(source, stmt, body, self, diagnostics, &mut corrections);
             }
-            let Some(var) = assignment_name(source, stmt) else {
-                continue;
-            };
-            let Some(right) = stmt.child_by_field_name("right") else {
-                continue;
-            };
-            let Some(double_call) = null_double(source, right) else {
-                continue;
-            };
-            if !have_received_on(source, body, var) {
-                continue;
-            }
-            let meth = method_node(double_call).unwrap_or(double_call);
-            let (line, col) = source.offset_to_line_col(meth.start_byte());
-            let mut diag = self.diagnostic(source, line, col, MSG.into());
-            if push_replace(
-                &mut corrections,
-                meth.start_byte(),
-                meth.end_byte(),
-                "instance_spy",
-                self.name(),
-            ) {
-                diag.corrected = true;
-            }
-            if right.end_byte() > double_call.end_byte()
-                && push_replace(
-                    &mut corrections,
-                    double_call.end_byte(),
-                    right.end_byte(),
-                    "",
-                    self.name(),
-                )
-            {
-                diag.corrected = true;
-            }
-            diagnostics.push(diag);
         }
     }
 }

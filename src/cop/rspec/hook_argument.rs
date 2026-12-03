@@ -123,13 +123,12 @@ impl Cop for HookArgument {
         let style = config.get_str("EnforcedStyle", "implicit");
         let scope = scope_sym(source, node);
         if style == "implicit" {
-            if let Some(sym) = scope.filter(|s| matches!(s, b"each" | b"example")) {
+            if let Some(sym) = scope.filter(|s| matches!(*s, b"each" | b"example")) {
                 implicit_offense(source, node, sym, self, diagnostics, &mut corrections);
             }
             return;
         }
-        let want = style.as_bytes();
-        if scope == Some(want) {
+        if scope.is_some_and(|s| s == style.as_bytes()) {
             return;
         }
         explicit_offense(source, node, &style, self, diagnostics, &mut corrections);

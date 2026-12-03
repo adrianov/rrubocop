@@ -5,7 +5,7 @@ use tree_sitter::Node;
 use crate::cop::rspec::helpers::{
     RSPEC_INCLUDE, bare_rspec_call, block_body, call_block, group_stmts, is_group, method_loc,
 };
-use crate::cop::shared::{call_method_name, method_node};
+use crate::cop::shared::call_method_name;
 use crate::cop::{Cop, CopConfig};
 use crate::diagnostic::Diagnostic;
 use crate::parse::source::SourceFile;
@@ -44,7 +44,6 @@ fn report_hook_dupes(
             .map(|(_, l)| l.to_string())
             .collect();
         let (line, col) = method_loc(source, *h);
-        let _ = method_node(*h);
         diagnostics.push(cop.diagnostic(
             source,
             line,
