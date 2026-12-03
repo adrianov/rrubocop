@@ -8,6 +8,7 @@ use tree_sitter::Node;
 
 use crate::cop::style::heuristics::matches_invertible_unless_condition;
 use crate::cop::{Cop, CopConfig};
+use crate::correction::Correction;
 use crate::diagnostic::Diagnostic;
 use crate::parse::source::SourceFile;
 
@@ -18,7 +19,19 @@ impl Cop for InvertibleUnlessCondition {
         "Style/InvertibleUnlessCondition"
     }
 
+    fn supports_autocorrect(&self) -> bool {
+        true
+    }
+
+    fn safe_autocorrect(&self) -> bool {
+        false
+    }
+
     fn redundant_disable_audit(&self) -> bool {
+        false
+    }
+
+    fn default_enabled(&self) -> bool {
         false
     }
 
@@ -32,7 +45,7 @@ impl Cop for InvertibleUnlessCondition {
         node: Node<'_>,
         config: &CopConfig,
         diagnostics: &mut Vec<Diagnostic>,
-        _corrections: Option<&mut Vec<crate::correction::Correction>>,
+        mut corrections: Option<&mut Vec<Correction>>,
     ) {
         if !matches_invertible_unless_condition(source, node, config) {
             return;
@@ -40,24 +53,59 @@ impl Cop for InvertibleUnlessCondition {
         let Some(condition) = node.child_by_field_name("condition") else {
             return;
         };
-        let inverses = inverse_methods(config);
-        let prefer = format!(
-            "if {}",
-            prefer::preferred_condition(source, condition, &inverses)
+        let prefer_cond =
+            prefer::preferred_condition(source, condition, &inverse_methods(config));
+        let msg = format!(
+            "Prefer `if {prefer_cond}` over `unless {}`.",
+            text(source, condition)
         );
-        let current = format!("unless {}", text(source, condition));
-        let msg = format!("Prefer `{prefer}` over `{current}`.");
         let (line, col) = source.offset_to_line_col(
             unless_keyword_start(node).unwrap_or(node.start_byte()),
         );
-        diagnostics.push(self.diagnostic(source, line, col, msg));
+        let mut diag = self.diagnostic(source, line, col, msg);
+        if push_corrections(self, node, condition, &prefer_cond, &mut corrections) {
+            diag.corrected = true;
+        }
+        diagnostics.push(diag);
     }
 }
 
-fn unless_keyword_start(node: Node<'_>) -> Option<usize> {
+fn push_corrections(
+    cop: &InvertibleUnlessCondition,
+    node: Node<'_>,
+    condition: Node<'_>,
+    prefer_cond: &str,
+    corrections: &mut Option<&mut Vec<Correction>>,
+) -> bool {
+    let Some(buf) = corrections.as_mut() else {
+        return false;
+    };
+    if let Some(kw) = unless_keyword_node(node) {
+        buf.push(Correction {
+            start: kw.start_byte(),
+            end: kw.end_byte(),
+            replacement: "if".into(),
+            cop_name: cop.name(),
+            cop_index: 0,
+        });
+    }
+    buf.push(Correction {
+        start: condition.start_byte(),
+        end: condition.end_byte(),
+        replacement: prefer_cond.to_string(),
+        cop_name: cop.name(),
+        cop_index: 0,
+    });
+    true
+}
+
+fn unless_keyword_node(node: Node<'_>) -> Option<Node<'_>> {
     node.children(&mut node.walk())
         .find(|child| child.kind() == "unless" && !child.is_named())
-        .map(|keyword| keyword.start_byte())
+}
+
+fn unless_keyword_start(node: Node<'_>) -> Option<usize> {
+    unless_keyword_node(node).map(|keyword| keyword.start_byte())
 }
 
 fn inverse_methods(config: &CopConfig) -> HashMap<&str, &str> {
@@ -163,5 +211,16 @@ mod tests {
             source.as_bytes(),
             config_with_inverse_methods(r#":writable?: :readonly?"#),
         );
+    }
+
+    #[test]
+    fn autocorrect_negation_smoke() {
+        let diags = crate::testutil::run_cop_full_with_config(
+            &InvertibleUnlessCondition,
+            b"foo unless !bar\n",
+            config_with_inverse_methods(CORE_INVERSE_METHODS),
+        );
+        assert_eq!(diags.len(), 1);
+        assert!(diags[0].correctable);
     }
 }

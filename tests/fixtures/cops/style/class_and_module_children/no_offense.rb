@@ -8,3 +8,8 @@ end
 
 class Foo
 end
+
+module Z
+  class Foo::Bar
+  end
+end

@@ -1,2 +1,2 @@
-folders = `find . -type d`.split
-%x(echo `ls`)
+foo = `ls`
+foo = %x(echo `ls`)

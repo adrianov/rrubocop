@@ -97,7 +97,11 @@ fn is_elsif(node: Node<'_>) -> bool {
 }
 
 fn then_is_begin(node: Node<'_>) -> bool {
-    then_body(node).is_some_and(|body| body.kind() == "begin" || named_stmt_count(body) >= 2)
+    let mut cur = node.walk();
+    let Some(then_n) = node.children(&mut cur).find(|c| c.kind() == "then") else {
+        return false;
+    };
+    named_stmt_count(then_n) >= 2
 }
 
 fn cannot_replace_to_ternary(node: Node<'_>) -> bool {

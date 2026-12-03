@@ -1,4 +1,4 @@
-//! Heuristic matchers for breadth-first Style cops.
+//! Heuristic matchers for Style/EmptyHeredoc, HashSyntax, SymbolArray, WordArray.
 use crate::cop::CopConfig;
 use crate::parse::source::SourceFile;
 use tree_sitter::Node;
@@ -24,14 +24,42 @@ pub fn matches_hash_syntax(source: &SourceFile, node: Node<'_>, config: &CopConf
     let style = config.get_str("EnforcedStyle", "ruby19");
     let has_rocket = has_anon_child(node, "=>");
     match style {
-        // RuboCop ruby19: only rewrite when *every* key is a word symbol.
-        "ruby19" | "ruby19_no_mixed_keys" => {
-            has_rocket
-                && pair_key_is_symbol(source, node)
-                && hash_all_word_symbol_keys(source, node)
+        "ruby19" => {
+            has_rocket && pair_key_is_symbol(source, node) && hash_all_word_symbol_keys(source, node)
         }
+        "ruby19_no_mixed_keys" => {
+            if hash_all_word_symbol_keys(source, node) {
+                has_rocket && pair_key_is_symbol(source, node)
+            } else {
+                has_anon_child(node, ":")
+            }
+        }
+        "no_mixed_keys" => mixed_keys_offense(source, node),
         "hash_rockets" => has_anon_child(node, ":"),
         _ => false,
+    }
+}
+
+fn mixed_keys_offense(source: &SourceFile, node: Node<'_>) -> bool {
+    let pairs = sibling_pairs(node);
+    let mut rocket = false;
+    let mut colon = false;
+    for p in &pairs {
+        rocket |= has_anon_child(*p, "=>");
+        colon |= has_anon_child(*p, ":");
+    }
+    if !(rocket && colon) {
+        return false;
+    }
+    if hash_all_word_symbol_keys(source, node) {
+        let want = if has_anon_child(pairs[0], "=>") {
+            ":"
+        } else {
+            "=>"
+        };
+        has_anon_child(node, want)
+    } else {
+        has_anon_child(node, ":")
     }
 }
 
@@ -65,17 +93,17 @@ fn pair_key_is_symbol(source: &SourceFile, node: Node<'_>) -> bool {
     let Some(key) = node.named_children(&mut c3).next() else {
         return false;
     };
-    if !matches!(key.kind(), "simple_symbol" | "hash_key_symbol") {
+    if !matches!(
+        key.kind(),
+        "simple_symbol" | "hash_key_symbol" | "delimited_symbol"
+    ) {
         return false;
     }
-    let bytes = &source.as_bytes()[key.start_byte()..key.end_byte()];
-    // RuboCop `acceptable_19_syntax_symbol?`: word symbols only (not :@ivar / :$g / :foo=).
-    acceptable_19_symbol(bytes)
+    acceptable_19_symbol(&source.as_bytes()[key.start_byte()..key.end_byte()])
 }
 
 fn acceptable_19_symbol(bytes: &[u8]) -> bool {
     let name = strip_leading_colon(bytes);
-    // Setter symbols and non-word forms cannot use `key:` label syntax.
     if name.ends_with(b"=") || name.starts_with(b"@") || name.starts_with(b"$") {
         return false;
     }
@@ -93,7 +121,6 @@ fn strip_leading_colon(bytes: &[u8]) -> &[u8] {
     }
 }
 
-/// RuboCop `/\A[_a-z]\w*[?!]?\z/i` on a symbol name (no leading `:`).
 fn word_symbol_name(name: &[u8]) -> bool {
     let Ok(s) = std::str::from_utf8(name) else {
         return false;
@@ -119,46 +146,4 @@ fn word_symbol_rest(rest: &str) -> bool {
         return body.chars().all(|c| c.is_ascii_alphanumeric() || c == '_');
     }
     rest.chars().all(|c| c.is_ascii_alphanumeric() || c == '_')
-}
-
-#[allow(dead_code)]
-pub fn matches_symbol_array(_source: &SourceFile, node: Node<'_>, config: &CopConfig) -> bool {
-    let style = config.get_str("EnforcedStyle", "percent_i");
-    match node.kind() {
-        "array" => {
-            if style != "percent_i" {
-                return false;
-            }
-            let mut cur = node.walk();
-            let elems: Vec<_> = node.named_children(&mut cur).collect();
-            if elems.len() < 2 {
-                return false;
-            }
-            elems
-                .iter()
-                .all(|e| matches!(e.kind(), "simple_symbol" | "delimited_symbol"))
-        }
-        "symbol_array" => style == "brackets",
-        _ => false,
-    }
-}
-
-#[allow(dead_code)]
-pub fn matches_word_array(_source: &SourceFile, node: Node<'_>, config: &CopConfig) -> bool {
-    let style = config.get_str("EnforcedStyle", "percent_w");
-    match node.kind() {
-        "array" => {
-            if style != "percent_w" {
-                return false;
-            }
-            let mut cur = node.walk();
-            let elems: Vec<_> = node.named_children(&mut cur).collect();
-            if elems.len() < 2 {
-                return false;
-            }
-            elems.iter().all(|e| e.kind() == "string")
-        }
-        "string_array" => style == "brackets",
-        _ => false,
-    }
 }

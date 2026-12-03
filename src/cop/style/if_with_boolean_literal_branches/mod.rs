@@ -11,10 +11,6 @@ use crate::parse::source::SourceFile;
 
 pub struct IfWithBooleanLiteralBranches;
 
-// Keep stub export live; heuristics/stubs.rs is owned by other agents.
-const _: fn(&SourceFile, Node<'_>, &CopConfig) -> bool =
-    crate::cop::style::heuristics::matches_if_with_boolean_literal_branches;
-
 impl Cop for IfWithBooleanLiteralBranches {
     fn name(&self) -> &'static str {
         "Style/IfWithBooleanLiteralBranches"

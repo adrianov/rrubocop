@@ -1,4 +1,4 @@
-//! Layout/EndOfLine — simplified port from nitrocop (line-based).
+//! Layout/EndOfLine — LF vs CRLF line endings (`EnforcedStyle`).
 
 use crate::cop::layout::report;
 use crate::cop::{Cop, CopConfig};
@@ -113,5 +113,63 @@ impl Cop for EndOfLine {
         } else {
             check_lf(self, source, diagnostics, &mut corrections);
         }
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    fn config(style: &str) -> CopConfig {
+        let mut c = CopConfig::default();
+        c.options
+            .insert("EnforcedStyle".into(), serde_yml::Value::String(style.into()));
+        c
+    }
+
+    #[test]
+    fn lf_detects_cr() {
+        let diags = crate::testutil::run_cop_full_with_config(
+            &EndOfLine,
+            b"x=0\n\ny=1\r\n",
+            config("lf"),
+        );
+        assert_eq!(diags.len(), 1);
+        assert_eq!(diags[0].message, "Carriage return character detected.");
+        assert_eq!(diags[0].location.line, 3);
+    }
+
+    #[test]
+    fn lf_accepts_unix() {
+        crate::testutil::assert_cop_no_offenses_full_with_config(
+            &EndOfLine,
+            b"x=0\n\ny=1\n",
+            config("lf"),
+        );
+    }
+
+    #[test]
+    fn crlf_detects_missing_cr() {
+        let diags = crate::testutil::run_cop_full_with_config(
+            &EndOfLine,
+            b"x=0\n\ny=1\n",
+            config("crlf"),
+        );
+        assert_eq!(diags.len(), 1);
+        assert_eq!(diags[0].message, "Carriage return character missing.");
+    }
+
+    #[test]
+    fn crlf_accepts_crlf() {
+        crate::testutil::assert_cop_no_offenses_full_with_config(
+            &EndOfLine,
+            b"x=0\r\n\r\ny=1\r\n",
+            config("crlf"),
+        );
+    }
+
+    #[test]
+    fn empty_file_ok() {
+        crate::testutil::assert_cop_no_offenses_full_with_config(&EndOfLine, b"", config("lf"));
     }
 }

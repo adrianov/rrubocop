@@ -15,10 +15,6 @@ pub struct MultilineMemoization;
 
 const KEYWORD_MSG: &str = "Wrap multiline memoization blocks in `begin` and `end`.";
 
-// Keep stub export live; heuristics/stubs.rs is owned by other agents.
-const _: fn(&SourceFile, Node<'_>, &CopConfig) -> bool =
-    crate::cop::style::heuristics::matches_multiline_memoization;
-
 impl Cop for MultilineMemoization {
     fn name(&self) -> &'static str {
         "Style/MultilineMemoization"

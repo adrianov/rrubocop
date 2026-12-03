@@ -15,10 +15,6 @@ pub struct ConditionalAssignment;
 
 const MSG: &str = "Use the return of the conditional for variable assignment and comparison.";
 
-// Keep stub export live; heuristics/stubs.rs is owned by other agents.
-const _: fn(&SourceFile, Node<'_>, &CopConfig) -> bool =
-    crate::cop::style::heuristics::matches_conditional_assignment;
-
 impl Cop for ConditionalAssignment {
     fn name(&self) -> &'static str {
         "Style/ConditionalAssignment"

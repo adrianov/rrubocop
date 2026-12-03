@@ -1,6 +1,8 @@
-result = some_condition ? something : another_thing
-if some_condition
-  something
+if cond
+  run
 else
-  another_thing
+  dont
 end
+result = cond ? run : dont
+run if cond
+if cond then run else dont end

@@ -10,10 +10,6 @@ use crate::cop::{Cop, CopConfig};
 use crate::diagnostic::Diagnostic;
 use crate::parse::source::SourceFile;
 
-// Keep stub export live; heuristics/stubs.rs is owned by other agents.
-const _: fn(&crate::parse::source::SourceFile, tree_sitter::Node<'_>, &crate::cop::CopConfig) -> bool =
-    crate::cop::style::heuristics::matches_block_delimiters;
-
 pub struct BlockDelimiters;
 
 impl Cop for BlockDelimiters {

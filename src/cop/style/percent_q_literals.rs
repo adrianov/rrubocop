@@ -34,12 +34,13 @@ impl Cop for PercentQLiterals {
         diagnostics: &mut Vec<Diagnostic>,
         mut corrections: Option<&mut Vec<Correction>>,
     ) {
+        let text = node_bytes(source, node);
         let Some((msg, from_upper)) =
-            mismatch(config.get_str("EnforcedStyle", "lower_case_q"), node_bytes(source, node))
+            mismatch(config.get_str("EnforcedStyle", "lower_case_q"), text)
         else {
             return;
         };
-        if from_upper && has_interpolation(node) {
+        if !case_swap_safe(node, text) {
             return;
         }
         report(self, source, node, msg, from_upper, diagnostics, &mut corrections);
@@ -71,6 +72,14 @@ fn mismatch(style: &str, text: &[u8]) -> Option<(&'static str, bool)> {
         "upper_case_q" if text.starts_with(b"%q") => Some((UPPER_CASE_Q_MSG, false)),
         _ => None,
     }
+}
+
+fn case_swap_safe(node: Node<'_>, text: &[u8]) -> bool {
+    if has_interpolation(node) {
+        return false;
+    }
+    let body = text.get(3..text.len().saturating_sub(1)).unwrap_or(text);
+    !body.contains(&b'\\') && !body.windows(2).any(|w| w == [b'#', b'{'])
 }
 
 fn has_interpolation(node: Node<'_>) -> bool {
