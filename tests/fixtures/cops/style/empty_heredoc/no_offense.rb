@@ -1,0 +1,5 @@
+<<~EOS
+  hello
+EOS
+
+''

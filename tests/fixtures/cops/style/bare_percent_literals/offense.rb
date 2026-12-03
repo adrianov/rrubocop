@@ -1,2 +1,2 @@
 %Q(hello)
-^^^ Style/BarePercentLiterals: Style/BarePercentLiterals offense.
+^^^ Style/BarePercentLiterals: Use `%` instead of `%Q`.

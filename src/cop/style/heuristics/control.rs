@@ -3,6 +3,7 @@ use crate::cop::CopConfig;
 use crate::parse::source::SourceFile;
 use tree_sitter::Node;
 
+#[allow(dead_code)]
 pub fn matches_if_with_semicolon(source: &SourceFile, node: Node<'_>, _config: &CopConfig) -> bool {
     if node.kind() != "if" && node.kind() != "unless" {
         return false;
@@ -16,6 +17,7 @@ pub fn matches_if_with_semicolon(source: &SourceFile, node: Node<'_>, _config: &
     b.starts_with(b";")
 }
 
+#[allow(dead_code)]
 pub fn matches_one_line_conditional(
     _source: &SourceFile,
     node: Node<'_>,

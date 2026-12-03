@@ -4,13 +4,18 @@ mod calls;
 pub use calls::matches_class_and_module_children;
 
 mod collections;
+#[allow(unused_imports)]
 pub use collections::matches_empty_heredoc;
 pub use collections::matches_hash_syntax;
+#[allow(unused_imports)]
 pub use collections::matches_symbol_array;
+#[allow(unused_imports)]
 pub use collections::matches_word_array;
 
 mod control;
+#[allow(unused_imports)]
 pub use control::matches_if_with_semicolon;
+#[allow(unused_imports)]
 pub use control::matches_one_line_conditional;
 pub use control::matches_stabby_lambda_parentheses;
 pub use control::matches_ternary_parentheses;
@@ -19,8 +24,11 @@ mod invertible_unless_condition;
 pub use invertible_unless_condition::matches_invertible_unless_condition;
 
 mod percent;
+#[allow(unused_imports)]
 pub use percent::matches_bare_percent_literals;
+#[allow(unused_imports)]
 pub use percent::matches_command_literal;
+#[allow(unused_imports)]
 pub use percent::matches_percent_q_literals;
 
 mod string_literals;
