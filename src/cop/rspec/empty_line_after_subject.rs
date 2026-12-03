@@ -24,6 +24,29 @@ fn subject_name<'a>(source: &'a SourceFile, block: Node<'_>) -> Option<&'a [u8]>
         .filter(|m| is_subject_helper(m))
 }
 
+fn report(
+    cop: &EmptyLineAfterSubject,
+    source: &SourceFile,
+    node: Node<'_>,
+    name: &[u8],
+    diagnostics: &mut Vec<Diagnostic>,
+    corrections: &mut Option<&mut Vec<Correction>>,
+) {
+    let call = node.parent().unwrap_or(node);
+    let (line, col) = source.offset_to_line_col(call.start_byte());
+    let subject = std::str::from_utf8(name).unwrap_or("subject");
+    let mut diag = cop.diagnostic(
+        source,
+        line,
+        col,
+        format!("Add an empty line after `{subject}`."),
+    );
+    if push_replace(corrections, node.end_byte(), node.end_byte(), "\n", cop.name()) {
+        diag.corrected = true;
+    }
+    diagnostics.push(diag);
+}
+
 impl Cop for EmptyLineAfterSubject {
     fn name(&self) -> &'static str {
         "RSpec/EmptyLineAfterSubject"
@@ -53,25 +76,10 @@ impl Cop for EmptyLineAfterSubject {
             return;
         };
         let call = node.parent().unwrap_or(node);
-        if !inside_spec_group(source, call) {
+        if !inside_spec_group(source, call) || has_blank_or_end_after(source, node) {
             return;
         }
-        if has_blank_or_end_after(source, node) {
-            return;
-        }
-        let insert_at = node.end_byte();
-        let (line, col) = source.offset_to_line_col(call.start_byte());
-        let subject = std::str::from_utf8(name).unwrap_or("subject");
-        let mut diag = self.diagnostic(
-            source,
-            line,
-            col,
-            format!("Add an empty line after `{subject}`."),
-        );
-        if push_replace(&mut corrections, insert_at, insert_at, "\n", self.name()) {
-            diag.corrected = true;
-        }
-        diagnostics.push(diag);
+        report(self, source, node, name, diagnostics, &mut corrections);
     }
 }
 

@@ -4,7 +4,7 @@ use tree_sitter::Node;
 
 use crate::cop::rspec::helpers::{RSPEC_INCLUDE, bare_rspec_call, call_block, is_group};
 use crate::cop::shared::argument_nodes;
-use crate::cop::shared::method_node;
+use crate::cop::rspec::helpers::method_loc;
 use crate::cop::{Cop, CopConfig};
 use crate::diagnostic::Diagnostic;
 use crate::parse::source::SourceFile;
@@ -33,14 +33,13 @@ impl Cop for MissingExampleGroupArgument {
         diagnostics: &mut Vec<Diagnostic>,
         _corrections: Option<&mut Vec<crate::correction::Correction>>,
     ) {
-        let Some(name) = bare_rspec_call(source, node) else {
+        let Some(name) = bare_rspec_call(source, node).filter(|n| is_group(n)) else {
             return;
         };
-        if !is_group(name) || call_block(node).is_none() || !argument_nodes(node).is_empty() {
+        if call_block(node).is_none() || !argument_nodes(node).is_empty() {
             return;
         }
-        let meth = method_node(node).unwrap_or(node);
-        let (line, col) = source.offset_to_line_col(meth.start_byte());
+        let (line, col) = method_loc(source, node);
         let label = std::str::from_utf8(name).unwrap_or("describe");
         diagnostics.push(self.diagnostic(
             source,

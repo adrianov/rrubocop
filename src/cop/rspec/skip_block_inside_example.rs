@@ -2,8 +2,7 @@
 
 use tree_sitter::Node;
 
-use crate::cop::rspec::helpers::{RSPEC_INCLUDE, bare_rspec_call, call_block, inside_example};
-use crate::cop::shared::method_node;
+use crate::cop::rspec::helpers::{RSPEC_INCLUDE, bare_rspec_call, call_block, inside_example, method_loc};
 use crate::cop::{Cop, CopConfig};
 use crate::diagnostic::Diagnostic;
 use crate::parse::source::SourceFile;
@@ -46,8 +45,7 @@ impl Cop for SkipBlockInsideExample {
         if !inside_example(source, node) {
             return;
         }
-        let meth = method_node(node).unwrap_or(node);
-        let (line, col) = source.offset_to_line_col(meth.start_byte());
+        let (line, col) = method_loc(source, node);
         diagnostics.push(self.diagnostic(source, line, col, MSG.into()));
     }
 }

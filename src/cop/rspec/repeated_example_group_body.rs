@@ -5,8 +5,8 @@ use std::collections::HashMap;
 use tree_sitter::Node;
 
 use crate::cop::rspec::helpers::{
-    RSPEC_INCLUDE, bare_rspec_call, block_body, call_block, earliest_line, group_stmts, is_group,
-    metadata_key_from_call, method_loc, other_lines, stmt_line,
+    RSPEC_INCLUDE, bare_rspec_call, block_body, call_block, each_duplicate_line, group_stmts,
+    is_group, metadata_key_from_call, method_loc, stmt_line,
 };
 use crate::cop::shared::{argument_nodes, node_bytes};
 use crate::cop::{Cop, CopConfig};
@@ -15,19 +15,26 @@ use crate::parse::source::SourceFile;
 
 pub struct RepeatedExampleGroupBody;
 
-fn body_key(source: &SourceFile, group: Node<'_>) -> Option<String> {
+fn body_text<'a>(source: &'a SourceFile, group: Node<'a>) -> Option<&'a str> {
     let inner = call_block(group)?.child_by_field_name("body")?;
-    let text =
-        std::str::from_utf8(&source.as_bytes()[inner.start_byte()..inner.end_byte()]).ok()?;
-    let const_arg = argument_nodes(group)
+    std::str::from_utf8(&source.as_bytes()[inner.start_byte()..inner.end_byte()]).ok()
+}
+
+fn const_arg_key(source: &SourceFile, group: Node<'_>) -> String {
+    argument_nodes(group)
         .into_iter()
         .next()
         .filter(|a| a.kind() == "constant")
         .map(|a| format!("{:?}", node_bytes(source, a)))
-        .unwrap_or_default();
+        .unwrap_or_default()
+}
+
+fn body_key(source: &SourceFile, group: Node<'_>) -> Option<String> {
     Some(format!(
-        "{text}\0{}\0{const_arg}",
-        metadata_key_from_call(source, group)
+        "{}\0{}\0{}",
+        body_text(source, group)?,
+        metadata_key_from_call(source, group),
+        const_arg_key(source, group)
     ))
 }
 
@@ -77,15 +84,7 @@ fn report_dupes(
     filtered: &[(Node<'_>, usize)],
     diagnostics: &mut Vec<Diagnostic>,
 ) {
-    if filtered.len() < 2 {
-        return;
-    }
-    let lines: Vec<_> = filtered.iter().map(|(_, l)| *l).collect();
-    let first = earliest_line(&lines);
-    for &(stmt, line) in filtered {
-        if line == first {
-            continue;
-        }
+    each_duplicate_line(filtered, |stmt, _, other| {
         let (row, col) = method_loc(source, stmt);
         let group = std::str::from_utf8(bare_rspec_call(source, stmt).unwrap_or(b"describe"))
             .unwrap_or("describe");
@@ -95,10 +94,10 @@ fn report_dupes(
             col,
             format!(
                 "Repeated {group} block body on line(s) {}.",
-                other_lines(&lines, line).join(", ")
+                other.join(", ")
             ),
         ));
-    }
+    });
 }
 
 fn scan_level(

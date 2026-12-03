@@ -13,30 +13,43 @@ pub struct Eq;
 
 const MSG: &str = "Use `eq` instead of `be ==` to compare objects.";
 
+fn binary_be_eq(source: &SourceFile, matcher: Node<'_>) -> Option<(usize, usize)> {
+    let left = matcher.child_by_field_name("left")?;
+    let op = matcher.child_by_field_name("operator")?;
+    if node_bytes(source, left) == b"be" && node_bytes(source, op) == b"==" {
+        Some((left.start_byte(), op.end_byte()))
+    } else {
+        None
+    }
+}
+
+fn call_be_eq(source: &SourceFile, matcher: Node<'_>) -> Option<(usize, usize)> {
+    if call_method_name(source, matcher) != Some(b"==") {
+        return None;
+    }
+    let be = matcher.child_by_field_name("receiver")?;
+    let be_ok = call_method_name(source, be) == Some(b"be") || node_bytes(source, be) == b"be";
+    if !be_ok {
+        return None;
+    }
+    Some((
+        be.start_byte(),
+        matcher
+            .child_by_field_name("method")
+            .unwrap_or(matcher)
+            .end_byte(),
+    ))
+}
+
 fn be_equals_range(source: &SourceFile, node: Node<'_>) -> Option<(usize, usize)> {
     if !is_runner(call_method_name(source, node)?) {
         return None;
     }
     let matcher = argument_nodes(node).into_iter().next()?;
-    // `be == 42` parses as binary
     if matcher.kind() == "binary" {
-        let left = matcher.child_by_field_name("left")?;
-        let op = matcher.child_by_field_name("operator")?;
-        if node_bytes(source, left) == b"be" && node_bytes(source, op) == b"==" {
-            return Some((left.start_byte(), op.end_byte()));
-        }
+        return binary_be_eq(source, matcher);
     }
-    // Fallback: `(be).==` style call
-    if call_method_name(source, matcher) == Some(b"==") {
-        let be = matcher.child_by_field_name("receiver")?;
-        if call_method_name(source, be) == Some(b"be") || node_bytes(source, be) == b"be" {
-            let sel = matcher
-                .child_by_field_name("method")
-                .unwrap_or(matcher);
-            return Some((be.start_byte(), sel.end_byte()));
-        }
-    }
-    None
+    call_be_eq(source, matcher)
 }
 
 impl Cop for Eq {

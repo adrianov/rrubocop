@@ -3,9 +3,9 @@
 use tree_sitter::Node;
 
 use crate::cop::rspec::helpers::{
-    RSPEC_INCLUDE, bare_rspec_call, is_example_group, is_top_level_group, top_level_groups,
+    RSPEC_INCLUDE, bare_rspec_call, is_example_group, is_top_level_group, method_loc,
+    program_ancestor, top_level_groups,
 };
-use crate::cop::shared::method_node;
 use crate::cop::{Cop, CopConfig};
 use crate::diagnostic::Diagnostic;
 use crate::parse::source::SourceFile;
@@ -13,6 +13,27 @@ use crate::parse::source::SourceFile;
 pub struct MultipleDescribes;
 
 const MSG: &str = "Do not use multiple top-level example groups - try to nest them.";
+
+fn top_example_groups<'a>(source: &'a SourceFile, prog: Node<'a>) -> Vec<Node<'a>> {
+    top_level_groups(source, prog)
+        .into_iter()
+        .filter(|g| bare_rspec_call(source, *g).is_some_and(is_example_group))
+        .collect()
+}
+
+fn report_extra_top_level(
+    source: &SourceFile,
+    cop: &MultipleDescribes,
+    node: Node<'_>,
+    groups: &[Node<'_>],
+    diagnostics: &mut Vec<Diagnostic>,
+) {
+    if groups.len() <= 1 || groups[0].id() == node.id() {
+        return;
+    }
+    let (line, col) = method_loc(source, node);
+    diagnostics.push(cop.diagnostic(source, line, col, MSG.into()));
+}
 
 impl Cop for MultipleDescribes {
     fn name(&self) -> &'static str {
@@ -41,28 +62,10 @@ impl Cop for MultipleDescribes {
         if !is_example_group(method) || !is_top_level_group(source, node) {
             return;
         }
-        let mut p = node.parent();
-        let prog = loop {
-            match p {
-                Some(n) if n.kind() == "program" => break Some(n),
-                Some(n) => p = n.parent(),
-                None => break None,
-            }
-        };
-        let Some(prog) = prog else {
+        let Some(prog) = program_ancestor(node) else {
             return;
         };
-        let groups: Vec<_> = top_level_groups(source, prog)
-            .into_iter()
-            .filter(|g| bare_rspec_call(source, *g).is_some_and(is_example_group))
-            .collect();
-        // Report on subsequent top-level groups (RuboCop marks the duplicates, not the first).
-        if groups.len() <= 1 || groups[0].id() == node.id() {
-            return;
-        }
-        let meth = method_node(node).unwrap_or(node);
-        let (line, col) = source.offset_to_line_col(meth.start_byte());
-        diagnostics.push(self.diagnostic(source, line, col, MSG.into()));
+        report_extra_top_level(source, self, node, &top_example_groups(source, prog), diagnostics);
     }
 }
 

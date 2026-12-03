@@ -39,29 +39,35 @@ fn stub_block_parent<'a>(source: &SourceFile, block: Node<'a>) -> Option<Node<'a
     }
 }
 
+fn ampersand_param_name(raw: &[u8]) -> Option<Vec<u8>> {
+    let pos = raw.iter().position(|&b| b == b'&')?;
+    let name = &raw[pos + 1..];
+    let end = name
+        .iter()
+        .position(|&b| !b.is_ascii_alphanumeric() && b != b'_')
+        .unwrap_or(name.len());
+    (end > 0).then(|| name[..end].to_vec())
+}
+
+fn block_param_from_child(source: &SourceFile, child: Node<'_>) -> Option<Vec<u8>> {
+    if child.kind() != "block_parameter" {
+        return None;
+    }
+    let mut c2 = child.walk();
+    for n in child.named_children(&mut c2) {
+        if n.kind() == "identifier" {
+            return Some(node_bytes(source, n).to_vec());
+        }
+    }
+    ampersand_param_name(node_bytes(source, child))
+}
+
 fn block_param_name(source: &SourceFile, block: Node<'_>) -> Option<Vec<u8>> {
     let params = block.child_by_field_name("parameters")?;
-    // Prefer explicit blockarg `&name`
     let mut cur = params.walk();
     for child in params.named_children(&mut cur) {
-        if child.kind() == "block_parameter" {
-            let mut c2 = child.walk();
-            for n in child.named_children(&mut c2) {
-                if n.kind() == "identifier" {
-                    return Some(node_bytes(source, n).to_vec());
-                }
-            }
-            let raw = node_bytes(source, child);
-            if let Some(pos) = raw.iter().position(|&b| b == b'&') {
-                let name = &raw[pos + 1..];
-                let end = name
-                    .iter()
-                    .position(|&b| !b.is_ascii_alphanumeric() && b != b'_')
-                    .unwrap_or(name.len());
-                if end > 0 {
-                    return Some(name[..end].to_vec());
-                }
-            }
+        if let Some(name) = block_param_from_child(source, child) {
+            return Some(name);
         }
     }
     None

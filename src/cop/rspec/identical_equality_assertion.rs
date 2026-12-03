@@ -2,9 +2,9 @@
 
 use tree_sitter::Node;
 
-use crate::cop::rspec::helpers::RSPEC_INCLUDE;
+use crate::cop::rspec::helpers::{RSPEC_INCLUDE, method_loc};
 use crate::cop::shared::{
-    argument_nodes, call_method_name, call_receiver, method_node, node_bytes,
+    argument_nodes, call_method_name, call_receiver, node_bytes,
 };
 use crate::cop::{Cop, CopConfig};
 use crate::diagnostic::Diagnostic;
@@ -12,24 +12,7 @@ use crate::parse::source::SourceFile;
 
 pub struct IdenticalEqualityAssertion;
 
-fn identical_equality(source: &SourceFile, node: Node<'_>) -> Option<usize> {
-    if call_method_name(source, node) != Some(b"to") {
-        return None;
-    }
-    let recv = call_receiver(node)?;
-    if call_method_name(source, recv) != Some(b"expect") {
-        return None;
-    }
-    let left = argument_nodes(recv).into_iter().next()?;
-    let matcher = argument_nodes(node).into_iter().next()?;
-    let right = equality_rhs(source, matcher)?;
-    if node_bytes(source, left) != node_bytes(source, right) {
-        return None;
-    }
-    Some(left.start_byte())
-}
-
-fn equality_rhs<'a>(source: &SourceFile, matcher: Node<'a>) -> Option<Node<'a>> {
+fn eq_arg<'a>(source: &SourceFile, matcher: Node<'a>) -> Option<Node<'a>> {
     let name = call_method_name(source, matcher)?;
     if matches!(name, b"eq" | b"eql") {
         return argument_nodes(matcher).into_iter().next();
@@ -37,13 +20,46 @@ fn equality_rhs<'a>(source: &SourceFile, matcher: Node<'a>) -> Option<Node<'a>> 
     if name == b"be" && call_receiver(matcher).is_none() {
         return argument_nodes(matcher).into_iter().next();
     }
-    if name == b"==" {
-        let recv = call_receiver(matcher)?;
-        if call_method_name(source, recv) == Some(b"be") {
-            return argument_nodes(matcher).into_iter().next();
-        }
-    }
     None
+}
+
+fn be_equals_rhs<'a>(source: &SourceFile, matcher: Node<'a>) -> Option<Node<'a>> {
+    if call_method_name(source, matcher) != Some(b"==") {
+        return None;
+    }
+    let recv = call_receiver(matcher)?;
+    if call_method_name(source, recv) != Some(b"be") {
+        return None;
+    }
+    argument_nodes(matcher).into_iter().next()
+}
+
+fn equality_rhs<'a>(source: &SourceFile, matcher: Node<'a>) -> Option<Node<'a>> {
+    eq_arg(source, matcher).or_else(|| be_equals_rhs(source, matcher))
+}
+
+fn expect_left<'a>(source: &SourceFile, node: Node<'a>) -> Option<Node<'a>> {
+    if call_method_name(source, node) != Some(b"to") {
+        return None;
+    }
+    let recv = call_receiver(node)?;
+    if call_method_name(source, recv) != Some(b"expect") {
+        return None;
+    }
+    argument_nodes(recv).into_iter().next()
+}
+
+fn identical_equality(source: &SourceFile, node: Node<'_>) -> bool {
+    let Some(left) = expect_left(source, node) else {
+        return false;
+    };
+    let Some(matcher) = argument_nodes(node).into_iter().next() else {
+        return false;
+    };
+    let Some(right) = equality_rhs(source, matcher) else {
+        return false;
+    };
+    node_bytes(source, left) == node_bytes(source, right)
 }
 
 impl Cop for IdenticalEqualityAssertion {
@@ -71,11 +87,10 @@ impl Cop for IdenticalEqualityAssertion {
         diagnostics: &mut Vec<Diagnostic>,
         _corrections: Option<&mut Vec<crate::correction::Correction>>,
     ) {
-        if identical_equality(source, node).is_none() {
+        if !identical_equality(source, node) {
             return;
         }
-        let meth = method_node(node).unwrap_or(node);
-        let (line, col) = source.offset_to_line_col(meth.start_byte());
+        let (line, col) = method_loc(source, node);
         diagnostics.push(self.diagnostic(
             source,
             line,

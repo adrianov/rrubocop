@@ -28,9 +28,7 @@ fn receive_matcher(source: &SourceFile, node: Node<'_>) -> bool {
 
 fn response_configured(source: &SourceFile, mut node: Node<'_>) -> bool {
     if matches!(node.kind(), "do_block" | "block") {
-        return node
-            .parent()
-            .is_some_and(|p| receive_matcher(source, p));
+        return node.parent().is_some_and(|p| receive_matcher(source, p));
     }
     if call_method_name(source, node) == Some(b"receive_messages") {
         return true;
@@ -48,6 +46,18 @@ fn response_configured(source: &SourceFile, mut node: Node<'_>) -> bool {
         node = recv;
     }
     false
+}
+
+fn stubbed_expect<'a>(source: &SourceFile, node: Node<'a>) -> Option<Node<'a>> {
+    if !is_runner(call_method_name(source, node).unwrap_or(b"")) {
+        return None;
+    }
+    let expect = call_receiver(node)?;
+    if call_method_name(source, expect) != Some(b"expect") {
+        return None;
+    }
+    let matcher = argument_nodes(node).into_iter().next()?;
+    response_configured(source, matcher).then_some(expect)
 }
 
 impl Cop for StubbedMock {
@@ -75,21 +85,9 @@ impl Cop for StubbedMock {
         diagnostics: &mut Vec<Diagnostic>,
         _corrections: Option<&mut Vec<crate::correction::Correction>>,
     ) {
-        if !is_runner(call_method_name(source, node).unwrap_or(b"")) {
-            return;
-        }
-        let Some(expect) = call_receiver(node) else {
+        let Some(expect) = stubbed_expect(source, node) else {
             return;
         };
-        if call_method_name(source, expect) != Some(b"expect") {
-            return;
-        }
-        let Some(matcher) = argument_nodes(node).into_iter().next() else {
-            return;
-        };
-        if !response_configured(source, matcher) {
-            return;
-        }
         let (line, col) = source.offset_to_line_col(expect.start_byte());
         let mut diag = self.diagnostic(
             source,

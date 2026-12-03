@@ -17,24 +17,25 @@ fn ident_is(source: &SourceFile, node: Node<'_>, names: &[&[u8]]) -> bool {
     node.kind() == "identifier" && names.iter().any(|&n| node_bytes(source, node) == n)
 }
 
+fn runner_implicit_recv<'a>(source: &'a SourceFile, node: Node<'a>) -> Option<Node<'a>> {
+    let recv = call_receiver(node)?;
+    call_method_name(source, node)
+        .is_some_and(|m| matches!(m, b"to" | b"not_to" | b"to_not"))
+        .then(|| recv)
+        .filter(|r| ident_is(source, *r, &[b"is_expected", b"should", b"should_not"]))
+}
+
+fn bare_implicit<'a>(source: &'a SourceFile, node: Node<'a>) -> Option<Node<'a>> {
+    if call_receiver(node).is_some() {
+        return None;
+    }
+    call_method_name(source, node)
+        .is_some_and(|m| matches!(m, b"should" | b"should_not" | b"is_expected"))
+        .then(|| method_node(node).unwrap_or(node))
+}
+
 fn implicit_target<'a>(source: &'a SourceFile, node: Node<'a>) -> Option<Node<'a>> {
-    // `is_expected.to …` / `should_not.to …`
-    if let Some(recv) = call_receiver(node) {
-        if call_method_name(source, node)
-            .is_some_and(|m| matches!(m, b"to" | b"not_to" | b"to_not"))
-            && ident_is(source, recv, &[b"is_expected", b"should", b"should_not"])
-        {
-            return Some(recv);
-        }
-    }
-    // bare `should` / `should_not` / `is_expected`
-    if call_receiver(node).is_none()
-        && call_method_name(source, node)
-            .is_some_and(|m| matches!(m, b"should" | b"should_not" | b"is_expected"))
-    {
-        return Some(method_node(node).unwrap_or(node));
-    }
-    None
+    runner_implicit_recv(source, node).or_else(|| bare_implicit(source, node))
 }
 
 fn explicit_subject(source: &SourceFile, node: Node<'_>) -> bool {
@@ -106,24 +107,52 @@ fn msg(style: &str) -> &'static str {
     }
 }
 
+fn implicit_fix(source: &SourceFile, at: Node<'_>) -> Option<(usize, usize, String)> {
+    match node_bytes(source, at) {
+        b"is_expected" => Some((at.start_byte(), at.end_byte(), "expect(subject)".into())),
+        b"should" => Some((at.start_byte(), at.end_byte(), "expect(subject).to".into())),
+        b"should_not" => Some((
+            at.start_byte(),
+            at.end_byte(),
+            "expect(subject).not_to".into(),
+        )),
+        _ => None,
+    }
+}
+
 fn autocorrect_range(source: &SourceFile, node: Node<'_>) -> Option<(usize, usize, String)> {
     if let Some(at) = implicit_target(source, node) {
-        let name = node_bytes(source, at);
-        return match name {
-            b"is_expected" => Some((at.start_byte(), at.end_byte(), "expect(subject)".into())),
-            b"should" => Some((at.start_byte(), at.end_byte(), "expect(subject).to".into())),
-            b"should_not" => Some((
-                at.start_byte(),
-                at.end_byte(),
-                "expect(subject).not_to".into(),
-            )),
-            _ => None,
-        };
+        return implicit_fix(source, at);
     }
-    if explicit_subject(source, node) {
-        return Some((node.start_byte(), node.end_byte(), "is_expected".into()));
+    explicit_subject(source, node)
+        .then(|| (node.start_byte(), node.end_byte(), "is_expected".into()))
+}
+
+fn highlight_node<'a>(source: &'a SourceFile, node: Node<'a>, style: &str) -> Node<'a> {
+    if style == "require_implicit" {
+        node
+    } else {
+        implicit_target(source, node).unwrap_or(node)
     }
-    None
+}
+
+fn report(
+    cop: &ImplicitSubject,
+    source: &SourceFile,
+    node: Node<'_>,
+    style: &str,
+    diagnostics: &mut Vec<Diagnostic>,
+    corrections: &mut Option<&mut Vec<Correction>>,
+) {
+    let at = highlight_node(source, node, style);
+    let (line, col) = source.offset_to_line_col(at.start_byte());
+    let mut diag = cop.diagnostic(source, line, col, msg(style).into());
+    if let Some((start, end, repl)) = autocorrect_range(source, node) {
+        if push_replace(corrections, start, end, repl, cop.name()) {
+            diag.corrected = true;
+        }
+    }
+    diagnostics.push(diag);
 }
 
 impl Cop for ImplicitSubject {
@@ -158,19 +187,7 @@ impl Cop for ImplicitSubject {
         if its_example(source, block) || !style_invalid(source, node, style, block) {
             return;
         }
-        let at = if style == "require_implicit" {
-            node
-        } else {
-            implicit_target(source, node).unwrap_or(node)
-        };
-        let (line, col) = source.offset_to_line_col(at.start_byte());
-        let mut diag = self.diagnostic(source, line, col, msg(style).into());
-        if let Some((start, end, repl)) = autocorrect_range(source, node) {
-            if push_replace(&mut corrections, start, end, repl, self.name()) {
-                diag.corrected = true;
-            }
-        }
-        diagnostics.push(diag);
+        report(self, source, node, style, diagnostics, &mut corrections);
     }
 }
 

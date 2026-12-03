@@ -19,18 +19,18 @@ fn description_node<'a>(source: &SourceFile, node: Node<'a>) -> Option<Node<'a>>
     if !bare_rspec_call(source, node).is_some_and(|n| n == b"it") {
         return None;
     }
-    argument_nodes(node).into_iter().find(|a| a.kind().contains("string"))
+    argument_nodes(node)
+        .into_iter()
+        .find(|a| a.kind().contains("string"))
 }
 
 fn unquoted(source: &SourceFile, node: Node<'_>) -> String {
     let raw = node_text(source, node);
-    let b = raw.as_str();
-    let stripped = b
-        .strip_prefix('\'')
+    raw.strip_prefix('\'')
         .and_then(|s| s.strip_suffix('\''))
-        .or_else(|| b.strip_prefix('"').and_then(|s| s.strip_suffix('"')))
-        .unwrap_or(b);
-    stripped.to_string()
+        .or_else(|| raw.strip_prefix('"').and_then(|s| s.strip_suffix('"')))
+        .unwrap_or(raw.as_str())
+        .to_string()
 }
 
 fn preprocess(message: &str) -> String {
@@ -61,18 +61,20 @@ fn starts_it(msg: &str) -> bool {
     msg.to_ascii_lowercase().starts_with("it ")
 }
 
-fn offense_message(source: &SourceFile, desc: Node<'_>, config: &CopConfig) -> Option<&'static str> {
-    let text = unquoted(source, desc);
-    if starts_should(&text) {
-        return Some(MSG_SHOULD);
+fn prefix_offense(text: &str) -> Option<&'static str> {
+    if starts_should(text) {
+        Some(MSG_SHOULD)
+    } else if starts_will(text) {
+        Some(MSG_WILL)
+    } else if starts_it(text) {
+        Some(MSG_IT)
+    } else {
+        None
     }
-    if starts_will(&text) {
-        return Some(MSG_WILL);
-    }
-    if starts_it(&text) {
-        return Some(MSG_IT);
-    }
-    let disallowed: Vec<String> = config
+}
+
+fn disallowed_examples(config: &CopConfig) -> Vec<String> {
+    config
         .options
         .get("DisallowedExamples")
         .and_then(|v| v.as_sequence())
@@ -81,12 +83,20 @@ fn offense_message(source: &SourceFile, desc: Node<'_>, config: &CopConfig) -> O
                 .filter_map(|i| i.as_str().map(str::to_string))
                 .collect()
         })
-        .unwrap_or_else(|| vec!["works".into()]);
-    let pre = preprocess(&text);
-    if disallowed.iter().any(|d| preprocess(d) == pre) {
-        return Some(MSG_INSUFFICIENT);
-    }
-    None
+        .unwrap_or_else(|| vec!["works".into()])
+}
+
+fn insufficient_offense(text: &str, config: &CopConfig) -> Option<&'static str> {
+    let pre = preprocess(text);
+    disallowed_examples(config)
+        .iter()
+        .any(|d| preprocess(d) == pre)
+        .then_some(MSG_INSUFFICIENT)
+}
+
+fn offense_message(source: &SourceFile, desc: Node<'_>, config: &CopConfig) -> Option<&'static str> {
+    let text = unquoted(source, desc);
+    prefix_offense(&text).or_else(|| insufficient_offense(&text, config))
 }
 
 fn docstring_span(source: &SourceFile, node: Node<'_>) -> (usize, usize) {
@@ -100,10 +110,18 @@ fn docstring_span(source: &SourceFile, node: Node<'_>) -> (usize, usize) {
 }
 
 impl Cop for ExampleWording {
-    fn name(&self) -> &'static str { "RSpec/ExampleWording" }
-    fn default_include(&self) -> &'static [&'static str] { RSPEC_INCLUDE }
-    fn interested_node_kinds(&self) -> &'static [&'static str] { &["call", "command"] }
-    fn interested_call_names(&self) -> &'static [&'static [u8]] { &[b"it"] }
+    fn name(&self) -> &'static str {
+        "RSpec/ExampleWording"
+    }
+    fn default_include(&self) -> &'static [&'static str] {
+        RSPEC_INCLUDE
+    }
+    fn interested_node_kinds(&self) -> &'static [&'static str] {
+        &["call", "command"]
+    }
+    fn interested_call_names(&self) -> &'static [&'static [u8]] {
+        &[b"it"]
+    }
 
     fn check_node(
         &self,
@@ -113,8 +131,12 @@ impl Cop for ExampleWording {
         diagnostics: &mut Vec<Diagnostic>,
         _corrections: Option<&mut Vec<crate::correction::Correction>>,
     ) {
-        let Some(desc) = description_node(source, node) else { return; };
-        let Some(msg) = offense_message(source, desc, config) else { return; };
+        let Some(desc) = description_node(source, node) else {
+            return;
+        };
+        let Some(msg) = offense_message(source, desc, config) else {
+            return;
+        };
         let (start, end) = docstring_span(source, desc);
         let (line, col) = source.offset_to_line_col(start);
         let mut diag = self.diagnostic(source, line, col, msg.into());

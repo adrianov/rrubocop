@@ -2,8 +2,8 @@
 
 use tree_sitter::Node;
 
-use crate::cop::rspec::helpers::{RSPEC_INCLUDE, block_body, call_block};
-use crate::cop::shared::{call_method_name, call_receiver, method_node, node_bytes, push_replace};
+use crate::cop::rspec::helpers::{RSPEC_INCLUDE, block_body, call_block, method_span};
+use crate::cop::shared::{call_method_name, call_receiver, node_bytes, push_replace};
 use crate::cop::{Cop, CopConfig};
 use crate::correction::Correction;
 use crate::diagnostic::Diagnostic;
@@ -23,21 +23,43 @@ fn is_implicit_name(source: &SourceFile, node: Node<'_>) -> bool {
     }
 }
 
-fn implicit_in_body(source: &SourceFile, body: Node<'_>) -> bool {
-    let stmt = if matches!(body.kind(), "body_statement" | "statements" | "block_body") {
+fn first_body_stmt(body: Node<'_>) -> Option<Node<'_>> {
+    if matches!(body.kind(), "body_statement" | "statements" | "block_body") {
         let mut cur = body.walk();
         body.named_children(&mut cur)
             .find(|n| n.kind() != "comment")
     } else {
         Some(body)
-    };
-    let Some(stmt) = stmt else {
+    }
+}
+
+fn implicit_in_body(source: &SourceFile, body: Node<'_>) -> bool {
+    let Some(stmt) = first_body_stmt(body) else {
         return false;
     };
-    if is_implicit_name(source, stmt) {
-        return true;
+    is_implicit_name(source, stmt)
+        || call_receiver(stmt).is_some_and(|r| is_implicit_name(source, r))
+}
+
+fn brace_specify_body<'a>(node: Node<'a>) -> Option<Node<'a>> {
+    let block = call_block(node).filter(|b| b.kind() == "block")?;
+    block_body(block)
+}
+
+fn report(
+    cop: &IsExpectedSpecify,
+    source: &SourceFile,
+    node: Node<'_>,
+    diagnostics: &mut Vec<Diagnostic>,
+    corrections: &mut Option<&mut Vec<Correction>>,
+) {
+    let (start, end) = method_span(node);
+    let (line, col) = source.offset_to_line_col(start);
+    let mut diag = cop.diagnostic(source, line, col, "Use `it` instead of `specify`.".into());
+    if push_replace(corrections, start, end, "it", cop.name()) {
+        diag.corrected = true;
     }
-    call_receiver(stmt).is_some_and(|r| is_implicit_name(source, r))
+    diagnostics.push(diag);
 }
 
 impl Cop for IsExpectedSpecify {
@@ -69,29 +91,13 @@ impl Cop for IsExpectedSpecify {
         diagnostics: &mut Vec<Diagnostic>,
         mut corrections: Option<&mut Vec<Correction>>,
     ) {
-        let Some(block) = call_block(node).filter(|b| b.kind() == "block") else {
-            return;
-        };
-        let Some(body) = block_body(block) else {
+        let Some(body) = brace_specify_body(node) else {
             return;
         };
         if !implicit_in_body(source, body) {
             return;
         }
-        let meth = method_node(node).unwrap_or(node);
-        let (line, col) = source.offset_to_line_col(meth.start_byte());
-        let mut diag =
-            self.diagnostic(source, line, col, "Use `it` instead of `specify`.".into());
-        if push_replace(
-            &mut corrections,
-            meth.start_byte(),
-            meth.end_byte(),
-            "it",
-            self.name(),
-        ) {
-            diag.corrected = true;
-        }
-        diagnostics.push(diag);
+        report(self, source, node, diagnostics, &mut corrections);
     }
 }
 

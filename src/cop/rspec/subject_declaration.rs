@@ -2,8 +2,7 @@
 
 use tree_sitter::Node;
 
-use crate::cop::rspec::helpers::{RSPEC_INCLUDE, bare_rspec_call, first_sym_arg};
-use crate::cop::shared::method_node;
+use crate::cop::rspec::helpers::{RSPEC_INCLUDE, bare_rspec_call, first_sym_arg, method_loc};
 use crate::cop::{Cop, CopConfig};
 use crate::diagnostic::Diagnostic;
 use crate::parse::source::SourceFile;
@@ -24,8 +23,7 @@ impl Cop for SubjectDeclaration {
         let Some(method) = bare_rspec_call(source, node) else { return; };
         if method != b"let" && method != b"let!" { return; }
         if first_sym_arg(source, node) != Some(b"subject") { return; }
-        let meth = method_node(node).unwrap_or(node);
-        let (line, col) = source.offset_to_line_col(meth.start_byte());
+        let (line, col) = method_loc(source, node);
         diagnostics.push(self.diagnostic(source, line, col, MSG.into()));
     }
 }

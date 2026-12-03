@@ -37,6 +37,39 @@ fn desc_key(source: &SourceFile, example: Node<'_>) -> Option<String> {
     Some(format!("{text}\0{}", metadata_key_from_call(source, example)))
 }
 
+fn report_repeat(
+    source: &SourceFile,
+    cop: &RepeatedDescription,
+    stmt: Node<'_>,
+    diagnostics: &mut Vec<Diagnostic>,
+) {
+    let meth = method_node(stmt).unwrap_or(stmt);
+    let (row, col) = method_loc(source, stmt);
+    let mut diag = cop.diagnostic(source, row, col, MSG.into());
+    diag.highlight_length = stmt.end_byte().saturating_sub(meth.start_byte()).max(1);
+    diagnostics.push(diag);
+}
+
+fn visit_example(
+    source: &SourceFile,
+    stmt: Node<'_>,
+    cop: &RepeatedDescription,
+    seen: &mut HashMap<String, usize>,
+    diagnostics: &mut Vec<Diagnostic>,
+) {
+    if !bare_rspec_call(source, stmt).is_some_and(is_example) || call_block(stmt).is_none() {
+        return;
+    }
+    let Some(key) = desc_key(source, stmt) else {
+        return;
+    };
+    if seen.contains_key(&key) {
+        report_repeat(source, cop, stmt, diagnostics);
+        return;
+    }
+    seen.insert(key, stmt_line(source, stmt));
+}
+
 fn visit_stmt(
     source: &SourceFile,
     stmt: Node<'_>,
@@ -47,26 +80,11 @@ fn visit_stmt(
     if !matches!(stmt.kind(), "call" | "command") {
         return;
     }
-    let method = bare_rspec_call(source, stmt).unwrap_or(b"");
-    if is_group(method) {
+    if bare_rspec_call(source, stmt).is_some_and(is_group) {
         scan_group(source, stmt, cop, diagnostics);
         return;
     }
-    if !is_example(method) || call_block(stmt).is_none() {
-        return;
-    }
-    let Some(key) = desc_key(source, stmt) else {
-        return;
-    };
-    if seen.contains_key(&key) {
-        let meth = method_node(stmt).unwrap_or(stmt);
-        let (row, col) = method_loc(source, stmt);
-        let mut diag = cop.diagnostic(source, row, col, MSG.into());
-        diag.highlight_length = stmt.end_byte().saturating_sub(meth.start_byte()).max(1);
-        diagnostics.push(diag);
-        return;
-    }
-    seen.insert(key, stmt_line(source, stmt));
+    visit_example(source, stmt, cop, seen, diagnostics);
 }
 
 fn scan_group(

@@ -3,9 +3,7 @@
 use tree_sitter::Node;
 
 use crate::cop::rspec::helpers::{RSPEC_INCLUDE, is_runner};
-use crate::cop::shared::{
-    argument_nodes, call_method_name, call_receiver, push_replace,
-};
+use crate::cop::shared::{argument_nodes, call_method_name, call_receiver, push_replace};
 use crate::cop::{Cop, CopConfig};
 use crate::correction::Correction;
 use crate::diagnostic::Diagnostic;
@@ -16,19 +14,27 @@ pub struct BeEmpty;
 const MSG: &str = "Use `be_empty` matchers for checking an empty array.";
 
 fn empty_array_matcher(source: &SourceFile, node: Node<'_>) -> bool {
-    let Some(method) = call_method_name(source, node) else {
-        return false;
-    };
     if call_receiver(node).is_some() {
         return false;
     }
-    match method {
-        b"contain_exactly" => argument_nodes(node).is_empty(),
-        b"match_array" => argument_nodes(node)
+    match call_method_name(source, node) {
+        Some(b"contain_exactly") => argument_nodes(node).is_empty(),
+        Some(b"match_array") => argument_nodes(node)
             .first()
             .is_some_and(|a| a.kind() == "array" && a.named_child_count() == 0),
         _ => false,
     }
+}
+
+fn expect_runner_matcher<'a>(source: &SourceFile, node: Node<'a>) -> Option<Node<'a>> {
+    if !is_runner(call_method_name(source, node)?) {
+        return None;
+    }
+    let recv = call_receiver(node)?;
+    if call_method_name(source, recv) != Some(b"expect") {
+        return None;
+    }
+    argument_nodes(node).into_iter().next()
 }
 
 impl Cop for BeEmpty {
@@ -60,16 +66,7 @@ impl Cop for BeEmpty {
         diagnostics: &mut Vec<Diagnostic>,
         mut corrections: Option<&mut Vec<Correction>>,
     ) {
-        if !is_runner(call_method_name(source, node).unwrap_or(b"")) {
-            return;
-        }
-        let Some(recv) = call_receiver(node) else {
-            return;
-        };
-        if call_method_name(source, recv) != Some(b"expect") {
-            return;
-        }
-        let Some(matcher) = argument_nodes(node).into_iter().next() else {
+        let Some(matcher) = expect_runner_matcher(source, node) else {
             return;
         };
         if !empty_array_matcher(source, matcher) {

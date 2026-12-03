@@ -2,8 +2,8 @@
 
 use tree_sitter::Node;
 
-use crate::cop::rspec::helpers::RSPEC_INCLUDE;
-use crate::cop::shared::{call_method_name, call_receiver, method_node};
+use crate::cop::rspec::helpers::{RSPEC_INCLUDE, method_loc};
+use crate::cop::shared::{call_method_name, call_receiver};
 use crate::cop::{Cop, CopConfig};
 use crate::diagnostic::Diagnostic;
 use crate::parse::source::SourceFile;
@@ -43,8 +43,7 @@ impl Cop for AnyInstance {
         if !NAMES.contains(&method) || call_receiver(node).is_some() {
             return;
         }
-        let meth = method_node(node).unwrap_or(node);
-        let (line, col) = source.offset_to_line_col(meth.start_byte());
+        let (line, col) = method_loc(source, node);
         let name = std::str::from_utf8(method).unwrap_or("any_instance");
         diagnostics.push(self.diagnostic(
             source,

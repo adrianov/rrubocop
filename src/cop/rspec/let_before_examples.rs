@@ -3,79 +3,80 @@
 use tree_sitter::Node;
 
 use crate::cop::rspec::helpers::{
-    RSPEC_INCLUDE, bare_rspec_call, block_body, call_block, is_group, is_let_helper,
+    RSPEC_INCLUDE, bare_rspec_call, block_body, call_block, group_stmts, is_group, method_loc,
 };
-use crate::cop::shared::{call_method_name, call_receiver, method_node};
+use crate::cop::shared::{call_method_name, call_receiver};
 use crate::cop::{Cop, CopConfig};
 use crate::diagnostic::Diagnostic;
 use crate::parse::source::SourceFile;
 
 pub struct LetBeforeExamples;
 
-fn body_stmts(body: Node<'_>) -> Vec<Node<'_>> {
-    if matches!(body.kind(), "body_statement" | "statements" | "block_body") {
-        let mut cur = body.walk();
-        body.named_children(&mut cur)
-            .filter(|n| n.kind() != "comment")
-            .collect()
-    } else {
-        vec![body]
-    }
+fn bare_example_stmt(source: &SourceFile, stmt: Node<'_>) -> bool {
+    call_receiver(stmt).is_none()
+        && call_method_name(source, stmt)
+            .is_some_and(|n| crate::cop::rspec::helpers::is_example(n) || is_group(n))
 }
 
-fn nil_receiver_example(source: &SourceFile, stmt: Node<'_>) -> bool {
-    if call_receiver(stmt).is_some() {
-        return false;
-    }
-    call_method_name(source, stmt)
-        .is_some_and(|n| crate::cop::rspec::helpers::is_example(n) || is_group(n))
-}
-
-fn example_marker(source: &SourceFile, stmt: Node<'_>) -> bool {
+fn example_boundary(source: &SourceFile, stmt: Node<'_>) -> bool {
     if !matches!(stmt.kind(), "call" | "command") {
         return false;
     }
-    if nil_receiver_example(source, stmt) {
+    if bare_example_stmt(source, stmt) {
         return call_block(stmt).is_some();
     }
-    matches!(
-        call_method_name(source, stmt),
-        Some(
-            b"include_examples"
-                | b"include_context"
-                | b"it_behaves_like"
-                | b"it_should_behave_like"
-        )
-    )
+    crate::cop::rspec::helpers::example_boundary(source, stmt)
 }
 
-fn check_body(source: &SourceFile, body: Node<'_>, cop: &LetBeforeExamples, diagnostics: &mut Vec<Diagnostic>) {
-    let stmts = body_stmts(body);
-    if stmts.len() < 2 {
-        return;
-    }
-    let Some(pos) = stmts.iter().position(|s| example_marker(source, *s)) else {
-        return;
-    };
-    for stmt in &stmts[pos + 1..] {
+fn first_example(stmts: &[Node<'_>], source: &SourceFile) -> Option<usize> {
+    stmts.iter().position(|s| example_boundary(source, *s))
+}
+
+fn report_late_let(
+    source: &SourceFile,
+    cop: &LetBeforeExamples,
+    stmt: Node<'_>,
+    diagnostics: &mut Vec<Diagnostic>,
+) {
+    let (line, col) = method_loc(source, stmt);
+    diagnostics.push(cop.diagnostic(
+        source,
+        line,
+        col,
+        "Move `let` before the examples in the group.".into(),
+    ));
+}
+
+fn scan_after_examples(
+    source: &SourceFile,
+    cop: &LetBeforeExamples,
+    stmts: &[Node<'_>],
+    diagnostics: &mut Vec<Diagnostic>,
+) {
+    for stmt in stmts {
         if !matches!(stmt.kind(), "call" | "command") {
             continue;
         }
-        let Some(name) = call_method_name(source, *stmt).filter(|n| is_let_helper(n)) else {
+        let Some(name) = call_method_name(source, *stmt) else {
             continue;
         };
-        if name != b"let" && name != b"let!" {
-            continue;
+        if matches!(name, b"let" | b"let!") {
+            report_late_let(source, cop, *stmt, diagnostics);
         }
-        let meth = method_node(*stmt).unwrap_or(*stmt);
-        let (line, col) = source.offset_to_line_col(meth.start_byte());
-        diagnostics.push(cop.diagnostic(
-            source,
-            line,
-            col,
-            "Move `let` before the examples in the group.".into(),
-        ));
     }
+}
+
+fn check_body(
+    source: &SourceFile,
+    body: Node<'_>,
+    cop: &LetBeforeExamples,
+    diagnostics: &mut Vec<Diagnostic>,
+) {
+    let stmts = group_stmts(body);
+    let Some(pos) = first_example(&stmts, source) else {
+        return;
+    };
+    scan_after_examples(source, cop, &stmts[pos + 1..], diagnostics);
 }
 
 impl Cop for LetBeforeExamples {
@@ -99,10 +100,7 @@ impl Cop for LetBeforeExamples {
         diagnostics: &mut Vec<Diagnostic>,
         _corrections: Option<&mut Vec<crate::correction::Correction>>,
     ) {
-        let Some(method) = bare_rspec_call(source, node) else {
-            return;
-        };
-        if !is_group(method) {
+        if !bare_rspec_call(source, node).is_some_and(is_group) {
             return;
         }
         let Some(body) = call_block(node).and_then(block_body) else {

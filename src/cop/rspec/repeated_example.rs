@@ -5,8 +5,8 @@ use std::collections::HashMap;
 use tree_sitter::Node;
 
 use crate::cop::rspec::helpers::{
-    RSPEC_INCLUDE, bare_rspec_call, block_body, call_block, group_stmts, is_example, is_group,
-    earliest_line, method_loc, metadata_key_from_call, other_lines, stmt_line,
+    RSPEC_INCLUDE, bare_rspec_call, block_body, call_block, each_duplicate_line, group_stmts,
+    is_example, is_group, metadata_key_from_call, method_loc, stmt_line,
 };
 use crate::cop::shared::{argument_nodes, node_bytes};
 use crate::cop::{Cop, CopConfig};
@@ -17,8 +17,7 @@ pub struct RepeatedExample;
 
 fn body_text(source: &SourceFile, example: Node<'_>) -> Option<String> {
     let body = call_block(example)?.child_by_field_name("body")?;
-    let bytes = source.as_bytes();
-    std::str::from_utf8(&bytes[body.start_byte()..body.end_byte()])
+    std::str::from_utf8(&source.as_bytes()[body.start_byte()..body.end_byte()])
         .ok()
         .map(str::to_string)
 }
@@ -46,15 +45,7 @@ fn report_bucket(
     items: &[(Node<'_>, usize)],
     diagnostics: &mut Vec<Diagnostic>,
 ) {
-    if items.len() < 2 {
-        return;
-    }
-    let lines: Vec<_> = items.iter().map(|(_, l)| *l).collect();
-    let first = earliest_line(&lines);
-    for &(stmt, line) in items {
-        if line == first {
-            continue;
-        }
+    each_duplicate_line(items, |stmt, _, other| {
         let (row, col) = method_loc(source, stmt);
         diagnostics.push(cop.diagnostic(
             source,
@@ -62,10 +53,31 @@ fn report_bucket(
             col,
             format!(
                 "Don't repeat examples within an example group. Repeated on line(s) {}.",
-                other_lines(&lines, line).join(", ")
+                other.join(", ")
             ),
         ));
+    });
+}
+
+fn bucket_stmt<'a>(
+    source: &SourceFile,
+    stmt: Node<'a>,
+) -> Option<(String, Node<'a>, usize)> {
+    if !matches!(stmt.kind(), "call" | "command") {
+        return None;
     }
+    let method = bare_rspec_call(source, stmt).unwrap_or(b"");
+    if is_group(method) {
+        return None;
+    }
+    if !is_example(method) {
+        return None;
+    }
+    Some((
+        example_key(source, stmt)?,
+        stmt,
+        stmt_line(source, stmt),
+    ))
 }
 
 fn collect_examples<'a>(
@@ -74,26 +86,16 @@ fn collect_examples<'a>(
     buckets: &mut HashMap<String, Vec<(Node<'a>, usize)>>,
 ) {
     for stmt in group_stmts(body) {
-        if !matches!(stmt.kind(), "call" | "command") {
-            continue;
-        }
-        let method = bare_rspec_call(source, stmt).unwrap_or(b"");
-        if is_group(method) {
+        if bare_rspec_call(source, stmt).is_some_and(is_group) {
             if let Some(inner) = call_block(stmt).and_then(block_body) {
                 collect_examples(source, inner, buckets);
             }
             continue;
         }
-        if !is_example(method) {
-            continue;
-        }
-        let Some(key) = example_key(source, stmt) else {
+        let Some((key, node, line)) = bucket_stmt(source, stmt) else {
             continue;
         };
-        buckets
-            .entry(key)
-            .or_default()
-            .push((stmt, stmt_line(source, stmt)));
+        buckets.entry(key).or_default().push((node, line));
     }
 }
 

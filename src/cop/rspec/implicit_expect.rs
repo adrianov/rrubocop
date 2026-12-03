@@ -39,17 +39,46 @@ fn should_call<'a>(source: &'a SourceFile, node: Node<'_>) -> Option<&'a [u8]> {
     matches!(name, b"should" | b"should_not").then_some(name)
 }
 
+fn offense_span(source: &SourceFile, node: Node<'_>) -> Option<(String, usize, usize)> {
+    if let Some(name) = should_call(source, node) {
+        let bad = std::str::from_utf8(name).unwrap_or("should");
+        let meth = method_node(node).unwrap_or(node);
+        return Some((bad.to_string(), meth.start_byte(), meth.end_byte()));
+    }
+    let found = is_expected_runner(source, node)?;
+    let recv = call_receiver(node)?;
+    Some((found, recv.start_byte(), node.end_byte()))
+}
+
 fn is_expected_runner(source: &SourceFile, node: Node<'_>) -> Option<String> {
     let recv = call_receiver(node)?;
     if call_method_name(source, recv) != Some(b"is_expected") {
         return None;
     }
-    matches!(call_method_name(source, node), Some(b"to" | b"not_to" | b"to_not")).then(|| {
-        let recv_text = node_text(source, recv);
-        let run = call_method_name(source, node).unwrap_or(b"to");
-        let run_text = std::str::from_utf8(run).unwrap_or("to");
-        format!("{recv_text}.{run_text}")
-    })
+    let run = call_method_name(source, node)?;
+    if !matches!(run, b"to" | b"not_to" | b"to_not") {
+        return None;
+    }
+    let run_text = std::str::from_utf8(run).unwrap_or("to");
+    Some(format!("{}.{run_text}", node_text(source, recv)))
+}
+
+fn report(
+    cop: &ImplicitExpect,
+    source: &SourceFile,
+    start: usize,
+    end: usize,
+    bad: &str,
+    good: &str,
+    diagnostics: &mut Vec<Diagnostic>,
+    corrections: &mut Option<&mut Vec<Correction>>,
+) {
+    let (line, col) = source.offset_to_line_col(start);
+    let mut diag = cop.diagnostic(source, line, col, format!("Prefer `{good}` over `{bad}`."));
+    if push_replace(corrections, start, end, good, cop.name()) {
+        diag.corrected = true;
+    }
+    diagnostics.push(diag);
 }
 
 impl Cop for ImplicitExpect {
@@ -77,27 +106,13 @@ impl Cop for ImplicitExpect {
         diagnostics: &mut Vec<Diagnostic>,
         mut corrections: Option<&mut Vec<Correction>>,
     ) {
-        let style = config.get_str("EnforcedStyle", "is_expected");
-        let (bad, start, end) = if let Some(name) = should_call(source, node) {
-            let bad = std::str::from_utf8(name).unwrap_or("should");
-            let meth = method_node(node).unwrap_or(node);
-            (bad.to_string(), meth.start_byte(), meth.end_byte())
-        } else if let Some(found) = is_expected_runner(source, node) {
-            let recv = call_receiver(node).unwrap();
-            (found.clone(), recv.start_byte(), node.end_byte())
-        } else {
+        let Some((bad, start, end)) = offense_span(source, node) else {
             return;
         };
-        let Some(good) = replacement(style, &bad) else {
+        let Some(good) = replacement(config.get_str("EnforcedStyle", "is_expected"), &bad) else {
             return;
         };
-        let (line, col) = source.offset_to_line_col(start);
-        let msg = format!("Prefer `{good}` over `{bad}`.");
-        let mut diag = self.diagnostic(source, line, col, msg);
-        if push_replace(&mut corrections, start, end, good, self.name()) {
-            diag.corrected = true;
-        }
-        diagnostics.push(diag);
+        report(self, source, start, end, &bad, good, diagnostics, &mut corrections);
     }
 }
 

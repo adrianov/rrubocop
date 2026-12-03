@@ -3,9 +3,14 @@
 use tree_sitter::Node;
 
 use crate::cop::rspec::helpers::{
-    RSPEC_INCLUDE, bare_rspec_call, block_body, call_block, is_expectation,
+    RSPEC_INCLUDE,
+    bare_rspec_call,
+    block_body,
+    call_block,
+    is_expectation,
+    method_loc,
 };
-use crate::cop::shared::{call_method_name, call_receiver, for_each_descendant, method_node};
+use crate::cop::shared::{call_method_name, call_receiver, for_each_descendant};
 use crate::cop::{Cop, CopConfig};
 use crate::diagnostic::Diagnostic;
 use crate::parse::source::SourceFile;
@@ -43,8 +48,7 @@ impl Cop for NoExpectationExample {
         if !bare_rspec_call(source, node).is_some_and(|m| REGULAR.contains(&m)) { return; }
         let Some(body) = call_block(node).and_then(block_body) else { return; };
         if has_expectation(source, body) { return; }
-        let meth = method_node(node).unwrap_or(node);
-        let (line, col) = source.offset_to_line_col(meth.start_byte());
+        let (line, col) = method_loc(source, node);
         diagnostics.push(self.diagnostic(source, line, col, MSG.into()));
     }
 }

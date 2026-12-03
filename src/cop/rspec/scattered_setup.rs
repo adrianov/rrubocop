@@ -3,7 +3,8 @@
 use tree_sitter::Node;
 
 use crate::cop::rspec::helpers::{
-    RSPEC_INCLUDE, bare_rspec_call, block_body, call_block, group_stmts, is_group, method_loc,
+    RSPEC_INCLUDE, bare_rspec_call, block_body, call_block, each_duplicate_line, group_stmts,
+    is_group, method_loc,
 };
 use crate::cop::shared::call_method_name;
 use crate::cop::{Cop, CopConfig};
@@ -21,6 +22,13 @@ fn hook_name<'a>(source: &'a SourceFile, stmt: Node<'_>) -> Option<&'a [u8]> {
         .filter(|n| *n == b"before" || *n == b"after")
 }
 
+fn hook_lines<'a>(source: &SourceFile, hooks: &[Node<'a>]) -> Vec<(Node<'a>, usize)> {
+    hooks
+        .iter()
+        .map(|h| (*h, source.offset_to_line_col(h.start_byte()).0))
+        .collect()
+}
+
 fn report_hook_dupes(
     source: &SourceFile,
     cop: &ScatteredSetup,
@@ -28,22 +36,9 @@ fn report_hook_dupes(
     hooks: &[Node<'_>],
     diagnostics: &mut Vec<Diagnostic>,
 ) {
-    if hooks.len() < 2 {
-        return;
-    }
-    let lines: Vec<_> = hooks
-        .iter()
-        .map(|h| source.offset_to_line_col(h.start_byte()).0)
-        .collect();
     let name = std::str::from_utf8(hook).unwrap_or("before");
-    for (i, h) in hooks.iter().enumerate().skip(1) {
-        let others: Vec<_> = lines
-            .iter()
-            .enumerate()
-            .filter(|(j, _)| *j != i)
-            .map(|(_, l)| l.to_string())
-            .collect();
-        let (line, col) = method_loc(source, *h);
+    each_duplicate_line(&hook_lines(source, hooks), |h, _, others| {
+        let (line, col) = method_loc(source, h);
         diagnostics.push(cop.diagnostic(
             source,
             line,
@@ -53,7 +48,15 @@ fn report_hook_dupes(
                 others.join(", ")
             ),
         ));
-    }
+    });
+}
+
+fn hooks_named<'a>(source: &SourceFile, stmts: &[Node<'a>], hook: &[u8]) -> Vec<Node<'a>> {
+    stmts
+        .iter()
+        .copied()
+        .filter(|s| hook_name(source, *s) == Some(hook))
+        .collect()
 }
 
 fn check_body(
@@ -64,12 +67,7 @@ fn check_body(
 ) {
     let stmts = group_stmts(body);
     for hook in [b"before" as &[u8], b"after"] {
-        let hooks: Vec<_> = stmts
-            .iter()
-            .copied()
-            .filter(|s| hook_name(source, *s) == Some(hook))
-            .collect();
-        report_hook_dupes(source, cop, hook, &hooks, diagnostics);
+        report_hook_dupes(source, cop, hook, &hooks_named(source, &stmts, hook), diagnostics);
     }
 }
 

@@ -2,7 +2,7 @@
 
 use tree_sitter::Node;
 
-use crate::cop::rspec::helpers::{RSPEC_INCLUDE, is_runner};
+use crate::cop::rspec::helpers::RSPEC_INCLUDE;
 use crate::cop::shared::{argument_nodes, call_method_name, call_receiver, node_bytes};
 use crate::cop::{Cop, CopConfig};
 use crate::diagnostic::Diagnostic;
@@ -12,25 +12,29 @@ pub struct UnspecifiedException;
 
 const MSG: &str = "Specify the exception being captured";
 
+fn bare_raise_matcher<'a>(source: &SourceFile, node: Node<'a>) -> Option<Node<'a>> {
+    let name = node_bytes(source, node);
+    (name == b"raise_error" || name == b"raise_exception").then_some(node)
+}
+
+fn call_raise_matcher<'a>(source: &SourceFile, node: Node<'a>) -> Option<Node<'a>> {
+    let name = call_method_name(source, node)?;
+    if name != b"raise_error" && name != b"raise_exception" {
+        return None;
+    }
+    if call_receiver(node).is_some() || !argument_nodes(node).is_empty() {
+        return None;
+    }
+    if node.child_by_field_name("block").is_some() {
+        return None;
+    }
+    Some(node)
+}
+
 fn raise_matcher<'a>(source: &'a SourceFile, node: Node<'a>) -> Option<Node<'a>> {
     match node.kind() {
-        "identifier" => {
-            let name = node_bytes(source, node);
-            (name == b"raise_error" || name == b"raise_exception").then_some(node)
-        }
-        "call" | "command" => {
-            let name = call_method_name(source, node)?;
-            if name != b"raise_error" && name != b"raise_exception" {
-                return None;
-            }
-            if call_receiver(node).is_some() || !argument_nodes(node).is_empty() {
-                return None;
-            }
-            if node.child_by_field_name("block").is_some() {
-                return None;
-            }
-            Some(node)
-        }
+        "identifier" => bare_raise_matcher(source, node),
+        "call" | "command" => call_raise_matcher(source, node),
         _ => None,
     }
 }
@@ -60,7 +64,7 @@ impl Cop for UnspecifiedException {
         diagnostics: &mut Vec<Diagnostic>,
         _corrections: Option<&mut Vec<crate::correction::Correction>>,
     ) {
-        if call_method_name(source, node) != Some(b"to") || !is_runner(b"to") {
+        if call_method_name(source, node) != Some(b"to") {
             return;
         }
         let Some(matcher) = argument_nodes(node).into_iter().next() else {

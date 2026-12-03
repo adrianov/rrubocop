@@ -16,31 +16,42 @@ fn around_block<'a>(source: &'a SourceFile, block: Node<'a>) -> Option<(Node<'a>
     if bare_rspec_call(source, call).or_else(|| call_method_name(source, call))? != b"around" {
         return None;
     }
-    let params = block.child_by_field_name("parameters");
-    let first = params.and_then(|p| {
-        let mut cur = p.walk();
-        p.named_children(&mut cur).find(|c| {
-            matches!(c.kind(), "identifier" | "destructured_parameter" | "it_parameter")
-        })
-    });
-    Some((call, first.map(|p| node_bytes(source, p))))
+    Some((
+        call,
+        block
+            .child_by_field_name("parameters")
+            .and_then(|p| {
+                let mut cur = p.walk();
+                p.named_children(&mut cur).find(|c| {
+                    matches!(c.kind(), "identifier" | "destructured_parameter" | "it_parameter")
+                })
+            })
+            .map(|p| node_bytes(source, p)),
+    ))
+}
+
+fn proxy_call(source: &SourceFile, node: Node<'_>, proxy: &[u8]) -> bool {
+    let Some(recv) = call_receiver(node) else {
+        return false;
+    };
+    recv.kind() == "identifier"
+        && node_bytes(source, recv) == proxy
+        && call_method_name(source, node).is_some_and(|m| m == b"call" || m == b"run")
 }
 
 fn proxy_used(source: &SourceFile, body: Node<'_>, proxy: &[u8]) -> bool {
     let mut stack = vec![body];
     while let Some(node) = stack.pop() {
-        if matches!(node.kind(), "call" | "command") {
-            if let Some(recv) = call_receiver(node) {
-                if recv.kind() == "identifier" && node_bytes(source, recv) == proxy
-                    && call_method_name(source, node).is_some_and(|m| m == b"call" || m == b"run")
-                {
-                    return true;
-                }
-            }
+        if node.kind() == "yield" {
+            return true;
         }
-        if node.kind() == "yield" { return true; }
+        if matches!(node.kind(), "call" | "command") && proxy_call(source, node, proxy) {
+            return true;
+        }
         let mut cur = node.walk();
-        for child in node.children(&mut cur) { stack.push(child); }
+        for child in node.children(&mut cur) {
+            stack.push(child);
+        }
     }
     false
 }

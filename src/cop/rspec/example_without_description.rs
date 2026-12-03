@@ -3,9 +3,14 @@
 use tree_sitter::Node;
 
 use crate::cop::rspec::helpers::{
-    RSPEC_INCLUDE, bare_rspec_call, call_block, is_example, string_lit_text,
+    RSPEC_INCLUDE,
+    bare_rspec_call,
+    call_block,
+    is_example,
+    string_lit_text,
+    method_loc,
 };
-use crate::cop::shared::{argument_nodes, call_method_name, method_node, push_replace};
+use crate::cop::shared::{argument_nodes, call_method_name, push_replace};
 use crate::cop::{Cop, CopConfig};
 use crate::correction::Correction;
 use crate::diagnostic::Diagnostic;
@@ -43,8 +48,7 @@ fn check_missing_desc(
     if call_method_name(source, node) == Some(b"specify") && multiline_example(node) {
         return;
     }
-    let meth = method_node(node).unwrap_or(node);
-    let (line, col) = source.offset_to_line_col(meth.start_byte());
+    let (line, col) = method_loc(source, node);
     diagnostics.push(cop.diagnostic(source, line, col, MSG_ADD.into()));
 }
 

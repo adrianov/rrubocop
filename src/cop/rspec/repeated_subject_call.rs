@@ -89,25 +89,30 @@ fn block_has_subject(source: &SourceFile, block: Node<'_>, names: &[Vec<u8>]) ->
     found
 }
 
+fn expect_block_arg(expect: Node<'_>) -> Option<Node<'_>> {
+    call_block(expect).or_else(|| {
+        argument_nodes(expect)
+            .into_iter()
+            .find(|a| matches!(a.kind(), "do_block" | "block"))
+    })
+}
+
+fn expect_to_call<'a>(source: &SourceFile, stmt: Node<'a>) -> Option<Node<'a>> {
+    if call_method_name(source, stmt) != Some(b"to") {
+        return None;
+    }
+    let expect = call_receiver(stmt)?;
+    (call_method_name(source, expect) == Some(b"expect")).then_some(expect)
+}
+
 fn expect_change_block<'a>(
     source: &'a SourceFile,
     stmt: Node<'a>,
     names: &[Vec<u8>],
 ) -> Option<Node<'a>> {
-    if call_method_name(source, stmt) != Some(b"to") {
-        return None;
-    }
-    let expect = call_receiver(stmt)?;
-    if call_method_name(source, expect) != Some(b"expect") {
-        return None;
-    }
-    let blk = call_block(expect)
-        .or_else(|| argument_nodes(expect).into_iter().find(|a| matches!(a.kind(), "do_block" | "block")))?;
-    if !block_has_subject(source, blk, names) {
-        return None;
-    }
-    // Highlight `expect { … }` span
-    Some(expect)
+    let expect = expect_to_call(source, stmt)?;
+    let blk = expect_block_arg(expect)?;
+    block_has_subject(source, blk, names).then_some(expect)
 }
 
 fn stmt_is_bare_subject(source: &SourceFile, stmt: Node<'_>, names: &[Vec<u8>]) -> bool {

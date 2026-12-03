@@ -2,8 +2,8 @@
 
 use tree_sitter::Node;
 
-use crate::cop::rspec::helpers::RSPEC_INCLUDE;
-use crate::cop::shared::{argument_nodes, call_method_name, method_node, node_bytes, push_replace};
+use crate::cop::rspec::helpers::{RSPEC_INCLUDE, method_span};
+use crate::cop::shared::{call_method_name, push_replace};
 use crate::cop::{Cop, CopConfig};
 use crate::correction::Correction;
 use crate::diagnostic::Diagnostic;
@@ -18,37 +18,56 @@ fn preferred(method: &[u8]) -> Option<String> {
     Some(name.into())
 }
 
+fn boolean_matcher(method: &[u8]) -> bool {
+    matches!(method, b"be_truthy" | b"be_falsey" | b"be_falsy" | b"be_nil")
+}
+
+fn redundant_pref<'a>(source: &'a SourceFile, node: Node<'a>) -> Option<(&'a [u8], String)> {
+    let method = call_method_name(source, node)?;
+    if !method.starts_with(b"be_") || boolean_matcher(method) {
+        return None;
+    }
+    Some((method, preferred(method)?))
+}
+
 impl Cop for RedundantPredicateMatcher {
-    fn name(&self) -> &'static str { "RSpec/RedundantPredicateMatcher" }
-    fn supports_autocorrect(&self) -> bool { true }
-    fn default_include(&self) -> &'static [&'static str] { RSPEC_INCLUDE }
-    fn interested_node_kinds(&self) -> &'static [&'static str] { &["call", "command"] }
+    fn name(&self) -> &'static str {
+        "RSpec/RedundantPredicateMatcher"
+    }
+    fn supports_autocorrect(&self) -> bool {
+        true
+    }
+    fn default_include(&self) -> &'static [&'static str] {
+        RSPEC_INCLUDE
+    }
+    fn interested_node_kinds(&self) -> &'static [&'static str] {
+        &["call", "command"]
+    }
 
     fn check_node(
-        &self, source: &SourceFile, node: Node<'_>, _config: &CopConfig,
-        diagnostics: &mut Vec<Diagnostic>, mut corrections: Option<&mut Vec<Correction>>,
+        &self,
+        source: &SourceFile,
+        node: Node<'_>,
+        _config: &CopConfig,
+        diagnostics: &mut Vec<Diagnostic>,
+        mut corrections: Option<&mut Vec<Correction>>,
     ) {
-        let Some(method) = call_method_name(source, node) else { return; };
-        let Some(pref) = preferred(method) else { return; };
-        // only when used as matcher with args (be_include(x)) or known redundant
-        if argument_nodes(node).is_empty() && method != b"be_truthy" { 
-            // still flag be_include without args? fixture has args
-        }
-        if !method.starts_with(b"be_") { return; }
-        // Skip boolean matchers
-        if matches!(method, b"be_truthy" | b"be_falsey" | b"be_falsy" | b"be_nil") { return; }
-        let meth = method_node(node).unwrap_or(node);
-        let (line, col) = source.offset_to_line_col(meth.start_byte());
+        let Some((method, pref)) = redundant_pref(source, node) else {
+            return;
+        };
+        let (start, end) = method_span(node);
+        let (line, col) = source.offset_to_line_col(start);
         let original = std::str::from_utf8(method).unwrap_or("be_");
         let mut diag = self.diagnostic(
-            source, line, col,
+            source,
+            line,
+            col,
             format!("Use `{pref}` instead of `{original}`."),
         );
-        if push_replace(&mut corrections, meth.start_byte(), meth.end_byte(), &pref, self.name()) {
+        if push_replace(&mut corrections, start, end, &pref, self.name()) {
             diag.corrected = true;
         }
         diagnostics.push(diag);
-        let _ = node_bytes;
     }
 }
 

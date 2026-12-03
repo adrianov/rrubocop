@@ -2,8 +2,8 @@
 
 use tree_sitter::Node;
 
-use crate::cop::rspec::helpers::{RSPEC_INCLUDE, bare_rspec_call, string_lit_text};
-use crate::cop::shared::{argument_nodes, method_node, push_replace};
+use crate::cop::rspec::helpers::{RSPEC_INCLUDE, bare_rspec_call, method_span, string_lit_text};
+use crate::cop::shared::{argument_nodes, push_replace};
 use crate::cop::{Cop, CopConfig};
 use crate::correction::Correction;
 use crate::diagnostic::Diagnostic;
@@ -15,6 +15,14 @@ const MSG: &str = "Use `describe` for testing methods.";
 
 fn method_desc(source: &SourceFile, node: Node<'_>) -> bool {
     string_lit_text(source, node).is_some_and(|t| t.starts_with('.') || t.starts_with('#'))
+}
+
+fn context_method_target(source: &SourceFile, node: Node<'_>) -> bool {
+    bare_rspec_call(source, node) == Some(b"context")
+        && argument_nodes(node)
+            .into_iter()
+            .next()
+            .is_some_and(|first| method_desc(source, first))
 }
 
 impl Cop for ContextMethod {
@@ -46,25 +54,13 @@ impl Cop for ContextMethod {
         diagnostics: &mut Vec<Diagnostic>,
         mut corrections: Option<&mut Vec<Correction>>,
     ) {
-        if bare_rspec_call(source, node) != Some(b"context") {
+        if !context_method_target(source, node) {
             return;
         }
-        let Some(first) = argument_nodes(node).into_iter().next() else {
-            return;
-        };
-        if !method_desc(source, first) {
-            return;
-        }
-        let meth = method_node(node).unwrap_or(node);
-        let (line, col) = source.offset_to_line_col(meth.start_byte());
+        let (start, end) = method_span(node);
+        let (line, col) = source.offset_to_line_col(start);
         let mut diag = self.diagnostic(source, line, col, MSG.into());
-        if push_replace(
-            &mut corrections,
-            meth.start_byte(),
-            meth.end_byte(),
-            "describe",
-            self.name(),
-        ) {
+        if push_replace(&mut corrections, start, end, "describe", self.name()) {
             diag.corrected = true;
         }
         diagnostics.push(diag);

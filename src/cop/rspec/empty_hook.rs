@@ -42,6 +42,23 @@ fn strip_left_ws(bytes: &[u8], start: usize) -> usize {
     i
 }
 
+fn report(
+    cop: &EmptyHook,
+    source: &SourceFile,
+    call: Node<'_>,
+    block: Node<'_>,
+    diagnostics: &mut Vec<Diagnostic>,
+    corrections: &mut Option<&mut Vec<Correction>>,
+) {
+    let start = strip_left_ws(source.as_bytes(), call.start_byte());
+    let (line, col) = source.offset_to_line_col(call.start_byte());
+    let mut diag = cop.diagnostic(source, line, col, MSG.into());
+    if push_replace(corrections, start, block.end_byte(), "", cop.name()) {
+        diag.corrected = true;
+    }
+    diagnostics.push(diag);
+}
+
 impl Cop for EmptyHook {
     fn name(&self) -> &'static str {
         "RSpec/EmptyHook"
@@ -70,20 +87,10 @@ impl Cop for EmptyHook {
         let Some(call) = hook_call(source, node) else {
             return;
         };
-        let empty = match block_body(node) {
-            None => true,
-            Some(body) => body_empty(body),
-        };
-        if !empty {
+        if block_body(node).is_some_and(|b| !body_empty(b)) {
             return;
         }
-        let start = strip_left_ws(source.as_bytes(), call.start_byte());
-        let (line, col) = source.offset_to_line_col(call.start_byte());
-        let mut diag = self.diagnostic(source, line, col, MSG.into());
-        if push_replace(&mut corrections, start, node.end_byte(), "", self.name()) {
-            diag.corrected = true;
-        }
-        diagnostics.push(diag);
+        report(self, source, call, node, diagnostics, &mut corrections);
     }
 }
 

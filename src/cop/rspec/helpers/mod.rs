@@ -3,6 +3,7 @@
 mod dupes;
 mod group_body;
 mod metadata_key;
+mod order;
 mod top_level;
 
 use tree_sitter::Node;
@@ -10,9 +11,10 @@ use tree_sitter::Node;
 use crate::cop::shared::{call_method_name, call_receiver, node_bytes};
 use crate::parse::source::SourceFile;
 
-pub use dupes::{earliest_line, method_loc, other_lines, stmt_line};
+pub use dupes::{each_duplicate_line, method_loc, method_span, other_lines, stmt_line};
 pub use group_body::{block_inner, group_stmts};
 pub use metadata_key::from_call as metadata_key_from_call;
+pub use order::{example_boundary, first_example_index, include_example_call};
 pub use top_level::{
     inside_spec_group, is_top_level_group, node_in_top_level_group, top_level_groups,
 };
@@ -207,6 +209,13 @@ pub fn bare_rspec_call<'a>(source: &'a SourceFile, node: Node<'_>) -> Option<&'a
         }
     }
     Some(name)
+}
+
+pub fn program_ancestor(mut node: Node<'_>) -> Option<Node<'_>> {
+    while node.kind() != "program" {
+        node = node.parent()?;
+    }
+    Some(node)
 }
 
 pub fn call_block(node: Node<'_>) -> Option<Node<'_>> {

@@ -56,22 +56,38 @@ fn strip_excessive(text: &str) -> String {
     text.split_whitespace().collect::<Vec<_>>().join(" ")
 }
 
-fn inner_range(source: &SourceFile, arg: Node<'_>) -> Option<(usize, usize, String)> {
-    let bytes = node_bytes(source, arg);
-    let full = node_text(source, arg);
-    let (prefix, suffix) = if full.starts_with('"') {
-        ("\"", "\"")
+fn quote_pair(full: &str) -> Option<(&'static str, &'static str)> {
+    if full.starts_with('"') {
+        Some(("\"", "\""))
     } else if full.starts_with('\'') {
-        ("'", "'")
+        Some(("'", "'"))
     } else {
+        None
+    }
+}
+
+fn quoted_inner<'a>(source: &'a SourceFile, arg: Node<'a>) -> Option<&'a str> {
+    let bytes = node_bytes(source, arg);
+    let (prefix, suffix) = quote_pair(&node_text(source, arg))?;
+    std::str::from_utf8(&bytes[prefix.len()..bytes.len().saturating_sub(suffix.len())]).ok()
+}
+
+fn inner_range(source: &SourceFile, arg: Node<'_>) -> Option<(usize, usize, String)> {
+    let (prefix, suffix) = quote_pair(&node_text(source, arg))?;
+    let raw = quoted_inner(source, arg)?;
+    Some((
+        arg.start_byte() + prefix.len(),
+        arg.end_byte().saturating_sub(suffix.len()),
+        strip_excessive(raw),
+    ))
+}
+
+fn spacing_offense<'a>(source: &SourceFile, node: Node<'a>) -> Option<Node<'a>> {
+    let name = bare_rspec_call(source, node)?;
+    if !(is_example(name) || is_group(name)) {
         return None;
-    };
-    let inner_start = arg.start_byte() + prefix.len();
-    let inner_end = arg.end_byte().saturating_sub(suffix.len());
-    let raw = std::str::from_utf8(&bytes[prefix.len()..bytes.len().saturating_sub(suffix.len())])
-        .ok()?
-        .to_string();
-    Some((inner_start, inner_end, strip_excessive(&raw)))
+    }
+    description_arg(source, node).map(|(arg, _)| arg)
 }
 
 impl Cop for ExcessiveDocstringSpacing {
@@ -99,18 +115,9 @@ impl Cop for ExcessiveDocstringSpacing {
         diagnostics: &mut Vec<Diagnostic>,
         mut corrections: Option<&mut Vec<Correction>>,
     ) {
-        let Some(name) = bare_rspec_call(source, node) else {
+        let Some(arg) = spacing_offense(source, node) else {
             return;
         };
-        if !(is_example(name) || is_group(name)) {
-            return;
-        }
-        let Some((arg, text)) = description_arg(source, node) else {
-            return;
-        };
-        if !excessive_whitespace(&text) {
-            return;
-        }
         let (line, col) = source.offset_to_line_col(arg.start_byte());
         let mut diag = self.diagnostic(source, line, col, MSG.into());
         if let Some((start, end, repl)) = inner_range(source, arg) {

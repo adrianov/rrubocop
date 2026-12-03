@@ -3,9 +3,10 @@
 use tree_sitter::Node;
 
 use crate::cop::rspec::helpers::{
-    RSPEC_INCLUDE, bare_rspec_call, block_body, call_block, is_example, is_let_helper,
+    RSPEC_INCLUDE, bare_rspec_call, block_body, call_block, group_stmts, is_example,
+    is_let_helper, method_loc,
 };
-use crate::cop::shared::{call_method_name, method_node, push_replace};
+use crate::cop::shared::{call_method_name, push_replace};
 use crate::cop::{Cop, CopConfig};
 use crate::correction::Correction;
 use crate::diagnostic::Diagnostic;
@@ -15,15 +16,6 @@ pub struct SharedContext;
 const MSG_EXAMPLES: &str = "Use `shared_examples` when you don't define context.";
 const MSG_CONTEXT: &str = "Use `shared_context` when you don't define examples.";
 
-fn group_stmts(body: Node<'_>) -> Vec<Node<'_>> {
-    if matches!(body.kind(), "body_statement" | "statements") {
-        let mut cur = body.walk();
-        body.named_children(&mut cur).filter(|c| c.kind() != "comment").collect()
-    } else {
-        vec![body]
-    }
-}
-
 fn has_examples(source: &SourceFile, body: Node<'_>) -> bool {
     group_stmts(body).iter().any(|s| {
         matches!(s.kind(), "call" | "command")
@@ -31,45 +23,73 @@ fn has_examples(source: &SourceFile, body: Node<'_>) -> bool {
     })
 }
 
+fn is_context_helper(method: &[u8]) -> bool {
+    is_let_helper(method) || matches!(method, b"before" | b"after" | b"around")
+}
+
 fn has_context(source: &SourceFile, body: Node<'_>) -> bool {
     group_stmts(body).iter().any(|s| {
         matches!(s.kind(), "call" | "command")
-            && bare_rspec_call(source, *s).is_some_and(|n| is_let_helper(n) || matches!(n, b"before" | b"after" | b"around"))
+            && bare_rspec_call(source, *s).is_some_and(is_context_helper)
     })
 }
 
+fn mismatch_replacement(
+    method: &[u8],
+    has_ex: bool,
+    has_ctx: bool,
+) -> Option<(&'static str, &'static str)> {
+    if matches!(method, b"shared_context") && has_ex && !has_ctx {
+        return Some((MSG_EXAMPLES, "shared_examples"));
+    }
+    if matches!(method, b"shared_examples" | b"shared_examples_for") && has_ctx && !has_ex {
+        return Some((MSG_CONTEXT, "shared_context"));
+    }
+    None
+}
+
 impl Cop for SharedContext {
-    fn name(&self) -> &'static str { "RSpec/SharedContext" }
-    fn supports_autocorrect(&self) -> bool { true }
-    fn default_include(&self) -> &'static [&'static str] { RSPEC_INCLUDE }
-    fn interested_node_kinds(&self) -> &'static [&'static str] { &["call", "command"] }
+    fn name(&self) -> &'static str {
+        "RSpec/SharedContext"
+    }
+    fn supports_autocorrect(&self) -> bool {
+        true
+    }
+    fn default_include(&self) -> &'static [&'static str] {
+        RSPEC_INCLUDE
+    }
+    fn interested_node_kinds(&self) -> &'static [&'static str] {
+        &["call", "command"]
+    }
 
     fn check_node(
-        &self, source: &SourceFile, node: Node<'_>, _config: &CopConfig,
-        diagnostics: &mut Vec<Diagnostic>, mut corrections: Option<&mut Vec<Correction>>,
+        &self,
+        source: &SourceFile,
+        node: Node<'_>,
+        _config: &CopConfig,
+        diagnostics: &mut Vec<Diagnostic>,
+        mut corrections: Option<&mut Vec<Correction>>,
     ) {
-        let Some(method) = bare_rspec_call(source, node).or_else(|| {
-            call_method_name(source, node)
-        }) else { return; };
-        let Some(body) = call_block(node).and_then(block_body) else { return; };
-        let (msg, repl) = if matches!(method, b"shared_context") && has_examples(source, body) && !has_context(source, body) {
-            (MSG_EXAMPLES, "shared_examples")
-        } else if matches!(method, b"shared_examples" | b"shared_examples_for")
-            && has_context(source, body)
-            && !has_examples(source, body)
-        {
-            (MSG_CONTEXT, "shared_context")
-        } else {
+        let Some((msg, repl)) = shared_context_offense(source, node) else {
             return;
         };
-        let meth = method_node(node).unwrap_or(node);
-        let (line, col) = source.offset_to_line_col(meth.start_byte());
+        let (line, col) = method_loc(source, node);
         let mut diag = self.diagnostic(source, line, col, msg.into());
+        let meth = crate::cop::shared::method_node(node).unwrap_or(node);
         if push_replace(&mut corrections, meth.start_byte(), meth.end_byte(), repl, self.name()) {
             diag.corrected = true;
         }
         diagnostics.push(diag);
     }
+}
+
+fn shared_context_offense(
+    source: &SourceFile,
+    node: Node<'_>,
+) -> Option<(&'static str, &'static str)> {
+    let method = bare_rspec_call(source, node).or_else(|| call_method_name(source, node))?;
+    let body = call_block(node).and_then(block_body)?;
+    mismatch_replacement(method, has_examples(source, body), has_context(source, body))
 }
 
 #[cfg(test)]

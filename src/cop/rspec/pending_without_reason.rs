@@ -2,8 +2,8 @@
 
 use tree_sitter::Node;
 
-use crate::cop::rspec::helpers::{RSPEC_INCLUDE, bare_rspec_call, string_lit_text};
-use crate::cop::shared::{argument_nodes, method_node};
+use crate::cop::rspec::helpers::{RSPEC_INCLUDE, bare_rspec_call, string_lit_text, method_loc};
+use crate::cop::shared::argument_nodes;
 use crate::cop::{Cop, CopConfig};
 use crate::diagnostic::Diagnostic;
 use crate::parse::source::SourceFile;
@@ -31,8 +31,7 @@ impl Cop for PendingWithoutReason {
         let Some(method) = bare_rspec_call(source, node) else { return; };
         if !NAMES.contains(&method) { return; }
         if has_reason(source, node) { return; }
-        let meth = method_node(node).unwrap_or(node);
-        let (line, col) = source.offset_to_line_col(meth.start_byte());
+        let (line, col) = method_loc(source, node);
         diagnostics.push(self.diagnostic(source, line, col, MSG.into()));
     }
 }

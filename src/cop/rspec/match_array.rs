@@ -15,24 +15,28 @@ pub struct MatchArray;
 
 const MSG: &str = "Prefer `contain_exactly` when matching an array literal.";
 
-fn array_literal_items(source: &SourceFile, node: Node<'_>) -> Option<String> {
-    let args = argument_nodes(node);
-    let first = args.first().filter(|a| a.kind() == "array")?;
-    if first.start_byte().checked_sub(1).is_some_and(|b| {
-        source.as_bytes().get(b) == Some(&b'%')
-    }) {
+fn percent_array(source: &SourceFile, arr: Node<'_>) -> bool {
+    arr.start_byte()
+        .checked_sub(1)
+        .is_some_and(|b| source.as_bytes().get(b) == Some(&b'%'))
+}
+
+fn array_items(source: &SourceFile, arr: Node<'_>) -> Option<String> {
+    if percent_array(source, arr) {
         return None;
     }
-    let mut cur = first.walk();
-    let items: Vec<_> = first
+    let mut cur = arr.walk();
+    let items: Vec<_> = arr
         .named_children(&mut cur)
         .filter(|n| n.kind() != ",")
         .map(|n| node_text(source, n))
         .collect();
-    if items.is_empty() {
-        return None;
-    }
-    Some(format!("contain_exactly({})", items.join(", ")))
+    (!items.is_empty()).then(|| format!("contain_exactly({})", items.join(", ")))
+}
+
+fn array_literal_items(source: &SourceFile, node: Node<'_>) -> Option<String> {
+    let first = argument_nodes(node).into_iter().next().filter(|a| a.kind() == "array")?;
+    array_items(source, first)
 }
 
 impl Cop for MatchArray {

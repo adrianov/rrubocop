@@ -3,7 +3,7 @@
 use tree_sitter::Node;
 
 use crate::cop::rspec::helpers::{
-    RSPEC_INCLUDE, bare_rspec_call, block_body, call_block, is_group,
+    RSPEC_INCLUDE, bare_rspec_call, block_body, call_block, group_stmts, is_group,
 };
 use crate::cop::shared::{call_method_name, call_receiver, is_const_named, method_node, node_bytes};
 use crate::cop::{Cop, CopConfig};
@@ -47,15 +47,10 @@ fn subject_lambda(source: &SourceFile, stmt: Node<'_>) -> bool {
             .is_some_and(|s| lambda_stmt(source, s))
 }
 
-fn group_stmts(body: Node<'_>) -> Vec<Node<'_>> {
-    if matches!(body.kind(), "body_statement" | "statements" | "block_body") {
-        let mut cur = body.walk();
-        body.named_children(&mut cur)
-            .filter(|n| n.kind() != "comment")
-            .collect()
-    } else {
-        vec![body]
-    }
+fn group_has_lambda_subject(source: &SourceFile, group: Node<'_>) -> bool {
+    call_block(group)
+        .and_then(block_body)
+        .is_some_and(|body| group_stmts(body).iter().any(|s| subject_lambda(source, *s)))
 }
 
 fn lambda_subject_in_ancestors(source: &SourceFile, node: Node<'_>) -> bool {
@@ -63,11 +58,8 @@ fn lambda_subject_in_ancestors(source: &SourceFile, node: Node<'_>) -> bool {
     while let Some(p) = cur {
         if matches!(p.kind(), "call" | "command") && bare_rspec_call(source, p).is_some_and(is_group)
         {
-            if let Some(body) = call_block(p).and_then(block_body) {
-                let stmts = group_stmts(body);
-                if stmts.iter().any(|s| subject_lambda(source, *s)) {
-                    return true;
-                }
+            if group_has_lambda_subject(source, p) {
+                return true;
             }
         }
         cur = p.parent();
@@ -91,6 +83,13 @@ fn implicit_target<'a>(source: &'a SourceFile, node: Node<'a>) -> Option<Node<'a
         return Some(method_node(node).unwrap_or(node));
     }
     None
+}
+
+fn reportable_implicit(source: &SourceFile, node: Node<'_>) -> bool {
+    call_method_name(source, node).is_some_and(|m| matches!(m, b"to" | b"not_to" | b"to_not"))
+        || (call_receiver(node).is_none()
+            && call_method_name(source, node)
+                .is_some_and(|n| matches!(n, b"should" | b"should_not")))
 }
 
 impl Cop for ImplicitBlockExpectation {
@@ -117,19 +116,11 @@ impl Cop for ImplicitBlockExpectation {
         let Some(at) = implicit_target(source, node) else {
             return;
         };
-        // Only flag on the `to`/`should` call once (prefer receiver of runner)
-        if call_method_name(source, node)
-            .is_some_and(|m| matches!(m, b"to" | b"not_to" | b"to_not"))
-            || (call_receiver(node).is_none()
-                && call_method_name(source, node)
-                    .is_some_and(|n| matches!(n, b"should" | b"should_not")))
-        {
-            if !lambda_subject_in_ancestors(source, node) {
-                return;
-            }
-            let (line, col) = source.offset_to_line_col(at.start_byte());
-            diagnostics.push(self.diagnostic(source, line, col, MSG.into()));
+        if !reportable_implicit(source, node) || !lambda_subject_in_ancestors(source, node) {
+            return;
         }
+        let (line, col) = source.offset_to_line_col(at.start_byte());
+        diagnostics.push(self.diagnostic(source, line, col, MSG.into()));
     }
 }
 

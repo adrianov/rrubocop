@@ -3,7 +3,8 @@
 use tree_sitter::Node;
 
 use crate::cop::rspec::helpers::RSPEC_INCLUDE;
-use crate::cop::shared::{call_method_name, method_node};
+use crate::cop::rspec::helpers::method_loc;
+use crate::cop::shared::call_method_name;
 use crate::cop::{Cop, CopConfig};
 use crate::diagnostic::Diagnostic;
 use crate::parse::source::SourceFile;
@@ -37,14 +38,10 @@ impl Cop for MessageChain {
         diagnostics: &mut Vec<Diagnostic>,
         _corrections: Option<&mut Vec<crate::correction::Correction>>,
     ) {
-        let Some(method) = call_method_name(source, node) else {
+        let Some(method) = call_method_name(source, node).filter(|m| METHODS.contains(m)) else {
             return;
         };
-        if !METHODS.contains(&method) {
-            return;
-        }
-        let meth = method_node(node).unwrap_or(node);
-        let (line, col) = source.offset_to_line_col(meth.start_byte());
+        let (line, col) = method_loc(source, node);
         let name = std::str::from_utf8(method).unwrap_or("receive_message_chain");
         let mut diag = self.diagnostic(
             source,
@@ -52,7 +49,11 @@ impl Cop for MessageChain {
             col,
             format!("Avoid stubbing using `{name}`."),
         );
-        diag.highlight_length = meth.end_byte().saturating_sub(meth.start_byte()).max(1);
+        diag.highlight_length = node.end_byte().saturating_sub(
+            crate::cop::shared::method_node(node)
+                .unwrap_or(node)
+                .start_byte(),
+        ).max(1);
         diagnostics.push(diag);
     }
 }

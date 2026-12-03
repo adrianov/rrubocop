@@ -2,8 +2,8 @@
 
 use tree_sitter::Node;
 
-use crate::cop::rspec::helpers::RSPEC_INCLUDE;
-use crate::cop::shared::{call_method_name, call_receiver, method_node};
+use crate::cop::rspec::helpers::{RSPEC_INCLUDE, method_loc};
+use crate::cop::shared::{call_method_name, call_receiver};
 use crate::cop::{Cop, CopConfig};
 use crate::diagnostic::Diagnostic;
 use crate::parse::source::SourceFile;
@@ -57,8 +57,7 @@ impl Cop for MissingExpectationTargetMethod {
         if !is_expect_call(source, recv) {
             return;
         }
-        let meth = method_node(node).unwrap_or(node);
-        let (line, col) = source.offset_to_line_col(meth.start_byte());
+        let (line, col) = method_loc(source, node);
         diagnostics.push(self.diagnostic(source, line, col, MSG.into()));
     }
 }

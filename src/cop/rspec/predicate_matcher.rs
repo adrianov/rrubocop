@@ -73,15 +73,15 @@ fn inflected_matcher(name: &str) -> String {
         "instance_of?" => "be_an_instance_of".into(),
         "include?" | "respond_to?" => name.trim_end_matches('?').into(),
         "exist?" | "exists?" => "exist".into(),
-        _ if name.starts_with("has_") => {
-            let base = name.strip_suffix('?').unwrap_or(name);
-            base.replacen("has_", "have_", 1)
-        }
+        _ if name.starts_with("has_") => name
+            .strip_suffix('?')
+            .unwrap_or(name)
+            .replacen("has_", "have_", 1),
         _ => format!("be_{}", name.strip_suffix('?').unwrap_or(name)),
     }
 }
 
-fn inflected_offense<'a>(source: &'a SourceFile, node: Node<'a>) -> Option<(Node<'a>, String)> {
+fn expect_actual<'a>(source: &'a SourceFile, node: Node<'a>) -> Option<(Node<'a>, Node<'a>)> {
     if !is_runner(call_method_name(source, node).unwrap_or(b"")) {
         return None;
     }
@@ -90,18 +90,23 @@ fn inflected_offense<'a>(source: &'a SourceFile, node: Node<'a>) -> Option<(Node
         return None;
     }
     let actual = argument_nodes(expect).into_iter().next()?;
+    Some((expect, actual))
+}
+
+fn inflected_message(pred: &[u8]) -> String {
+    let pred_str = std::str::from_utf8(pred).unwrap_or("foo?");
+    let matcher_name = inflected_matcher(pred_str);
+    format!("Prefer using `{matcher_name}` matcher over `{pred_str}`.")
+}
+
+fn inflected_offense<'a>(source: &'a SourceFile, node: Node<'a>) -> Option<(Node<'a>, String)> {
+    let (_, actual) = expect_actual(source, node)?;
     let pred = predicate_method(source, actual)?;
     let matcher = runner_matcher(source, node)?;
     if !boolean_matcher(source, matcher) {
         return None;
     }
-    let pred_str = std::str::from_utf8(pred).unwrap_or("foo?");
-    let matcher_name = inflected_matcher(pred_str);
-    let at = method_node(actual).unwrap_or(actual);
-    Some((
-        at,
-        format!("Prefer using `{matcher_name}` matcher over `{pred_str}`."),
-    ))
+    Some((method_node(actual).unwrap_or(actual), inflected_message(pred)))
 }
 
 impl Cop for PredicateMatcher {

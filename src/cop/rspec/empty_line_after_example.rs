@@ -3,7 +3,7 @@
 use tree_sitter::Node;
 
 use crate::cop::rspec::helpers::{
-    RSPEC_INCLUDE, bare_rspec_call, call_block, has_blank_or_end_after, is_example, last_sibling,
+    RSPEC_INCLUDE, bare_rspec_call, call_block, has_blank_or_end_after, is_example,
 };
 use crate::cop::shared::{call_method_name, push_replace};
 use crate::cop::{Cop, CopConfig};
@@ -27,21 +27,55 @@ fn one_line(block: Node<'_>) -> bool {
     block.start_position().row == block.end_position().row
 }
 
-fn next_one_line_example(source: &SourceFile, block: Node<'_>) -> bool {
-    let Some(parent) = block.parent().and_then(|c| c.parent()) else {
-        return false;
-    };
+fn sibling_calls(block: Node<'_>) -> Option<(Vec<Node<'_>>, usize)> {
+    let call = block.parent()?;
+    let parent = call.parent()?;
     let mut cur = parent.walk();
     let kids: Vec<_> = parent
         .named_children(&mut cur)
         .filter(|c| c.kind() != "comment")
         .collect();
-    let Some(idx) = kids.iter().position(|k| k.id() == block.parent().unwrap().id()) else {
+    let idx = kids.iter().position(|k| k.id() == call.id())?;
+    Some((kids, idx))
+}
+
+fn next_one_line_example(source: &SourceFile, block: Node<'_>) -> bool {
+    let Some((kids, idx)) = sibling_calls(block) else {
         return false;
     };
     kids.get(idx + 1).is_some_and(|n| {
         call_block(*n).is_some_and(|b| example_name(source, b).is_some() && one_line(b))
     })
+}
+
+fn allow_consecutive(source: &SourceFile, node: Node<'_>, config: &CopConfig) -> bool {
+    config.get_bool("AllowConsecutiveOneLiners", true)
+        && one_line(node)
+        && next_one_line_example(source, node)
+}
+
+fn report_blank(
+    cop: &EmptyLineAfterExample,
+    source: &SourceFile,
+    node: Node<'_>,
+    name: &[u8],
+    diagnostics: &mut Vec<Diagnostic>,
+    corrections: &mut Option<&mut Vec<Correction>>,
+) {
+    let call = node.parent().unwrap_or(node);
+    let insert_at = node.end_byte();
+    let (line, col) = source.offset_to_line_col(call.start_byte());
+    let example = std::str::from_utf8(name).unwrap_or("it");
+    let mut diag = cop.diagnostic(
+        source,
+        line,
+        col,
+        format!("Add an empty line after `{example}`."),
+    );
+    if push_replace(corrections, insert_at, insert_at, "\n", cop.name()) {
+        diag.corrected = true;
+    }
+    diagnostics.push(diag);
 }
 
 impl Cop for EmptyLineAfterExample {
@@ -72,31 +106,10 @@ impl Cop for EmptyLineAfterExample {
         let Some(name) = example_name(source, node) else {
             return;
         };
-        if !last_sibling(node.parent().unwrap_or(node)) {
-            // still need separating line unless consecutive one-liners allowed
-        }
-        if has_blank_or_end_after(source, node) {
+        if has_blank_or_end_after(source, node) || allow_consecutive(source, node, config) {
             return;
         }
-        let allow = config.get_bool("AllowConsecutiveOneLiners", true);
-        if allow && one_line(node) && next_one_line_example(source, node) {
-            return;
-        }
-        let call = node.parent().unwrap_or(node);
-        let insert_at = node.end_byte();
-        let (line, col) = source.offset_to_line_col(call.start_byte());
-        let example = std::str::from_utf8(name).unwrap_or("it");
-        let mut diag = self.diagnostic(
-            source,
-            line,
-            col,
-            format!("Add an empty line after `{example}`."),
-        );
-        if push_replace(&mut corrections, insert_at, insert_at, "\n", self.name()) {
-            diag.corrected = true;
-        }
-        diagnostics.push(diag);
-        let _ = last_sibling;
+        report_blank(self, source, node, name, diagnostics, &mut corrections);
     }
 }
 

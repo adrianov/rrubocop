@@ -2,8 +2,8 @@
 
 use tree_sitter::Node;
 
-use crate::cop::rspec::helpers::RSPEC_INCLUDE;
-use crate::cop::shared::{argument_nodes, call_method_name, call_receiver, method_node};
+use crate::cop::rspec::helpers::{RSPEC_INCLUDE, method_loc};
+use crate::cop::shared::{argument_nodes, call_method_name, call_receiver};
 use crate::cop::{Cop, CopConfig};
 use crate::diagnostic::Diagnostic;
 use crate::parse::source::SourceFile;
@@ -14,6 +14,16 @@ const MSG: &str = "Prefer using verifying doubles over normal doubles.";
 
 fn is_string_name(arg: Node<'_>) -> bool {
     matches!(arg.kind(), "string" | "raw_string")
+}
+
+fn unverified_double(method: &[u8], args: &[Node<'_>], ignore_unnamed: bool) -> bool {
+    if method != b"double" && method != b"spy" {
+        return false;
+    }
+    if args.is_empty() {
+        return !ignore_unnamed;
+    }
+    is_string_name(args[0])
 }
 
 impl Cop for VerifiedDoubles {
@@ -44,24 +54,17 @@ impl Cop for VerifiedDoubles {
         let Some(method) = call_method_name(source, node) else {
             return;
         };
-        if method != b"double" && method != b"spy" {
-            return;
-        }
         if call_receiver(node).is_some() {
             return;
         }
-        let args = argument_nodes(node);
-        let ignore_unnamed = config.get_bool("IgnoreUnnamedDoubles", true);
-        if args.is_empty() {
-            if ignore_unnamed {
-                return;
-            }
-        } else if !is_string_name(args[0]) {
-            // symbol name — allowed by fixture no_offense
+        if !unverified_double(
+            method,
+            &argument_nodes(node),
+            config.get_bool("IgnoreUnnamedDoubles", true),
+        ) {
             return;
         }
-        let meth = method_node(node).unwrap_or(node);
-        let (line, col) = source.offset_to_line_col(meth.start_byte());
+        let (line, col) = method_loc(source, node);
         diagnostics.push(self.diagnostic(source, line, col, MSG.into()));
     }
 }

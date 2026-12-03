@@ -1,9 +1,14 @@
 //! RSpec/RepeatedIncludeExample — duplicate shared-example includes.
 
+use std::collections::HashMap;
+
 use tree_sitter::Node;
 
-use crate::cop::rspec::helpers::{RSPEC_INCLUDE, bare_rspec_call, block_body, call_block, is_group};
-use crate::cop::shared::{argument_nodes, call_method_name, method_node, node_bytes};
+use crate::cop::rspec::helpers::{
+    RSPEC_INCLUDE, bare_rspec_call, block_body, call_block, each_duplicate_line, group_stmts,
+    is_group, method_loc,
+};
+use crate::cop::shared::{argument_nodes, call_method_name, node_bytes};
 use crate::cop::{Cop, CopConfig};
 use crate::diagnostic::Diagnostic;
 use crate::parse::source::SourceFile;
@@ -17,76 +22,105 @@ const INCLUDE: &[&[u8]] = &[
     b"it_should_behave_like",
 ];
 
-fn group_stmts(body: Node<'_>) -> Vec<Node<'_>> {
-    if matches!(body.kind(), "body_statement" | "statements") {
-        let mut cur = body.walk();
-        body.named_children(&mut cur)
-            .filter(|c| c.kind() != "comment")
-            .collect()
-    } else {
-        vec![body]
-    }
+fn include_args_key(source: &SourceFile, stmt: Node<'_>) -> String {
+    argument_nodes(stmt)
+        .into_iter()
+        .map(|a| format!("{:?}", node_bytes(source, a)))
+        .collect::<Vec<_>>()
+        .join(",")
+}
+
+fn include_label(source: &SourceFile, stmt: Node<'_>) -> String {
+    let first = match argument_nodes(stmt).into_iter().next() {
+        Some(a) => a,
+        None => return include_args_key(source, stmt),
+    };
+    std::str::from_utf8(node_bytes(source, first))
+        .ok()
+        .and_then(|s| {
+            s.strip_prefix('\'')
+                .map(|t| t.strip_suffix('\'').unwrap_or(t).to_string())
+        })
+        .unwrap_or_else(|| format!("{:?}", node_bytes(source, first)))
 }
 
 fn include_key(source: &SourceFile, stmt: Node<'_>) -> Option<(String, String)> {
-    let method = bare_rspec_call(source, stmt)
-        .or_else(|| call_method_name(source, stmt))?;
+    let method = bare_rspec_call(source, stmt).or_else(|| call_method_name(source, stmt))?;
     if !INCLUDE.contains(&method) {
         return None;
     }
-    let args: Vec<_> = argument_nodes(stmt)
-        .into_iter()
-        .map(|a| format!("{:?}", node_bytes(source, a)))
-        .collect();
-    let display = std::str::from_utf8(node_bytes(source, *argument_nodes(stmt).first()?))
-        .ok()
-        .and_then(|s| s.strip_prefix('\'').map(|t| t.strip_suffix('\'').unwrap_or(t).to_string()))
-        .unwrap_or_else(|| args.first().cloned().unwrap_or_default());
-    Some((format!("{method:?}\0{}", args.join(",")), display))
+    let label = include_label(source, stmt);
+    let key = format!("{method:?}\0{}", include_args_key(source, stmt));
+    Some((key, label))
 }
 
-fn scan_group(source: &SourceFile, group: Node<'_>, cop: &RepeatedIncludeExample, diagnostics: &mut Vec<Diagnostic>) {
+fn bucket_stmt<'a>(
+    source: &SourceFile,
+    stmt: Node<'a>,
+) -> Option<(String, Node<'a>, usize, String)> {
+    if !matches!(stmt.kind(), "call" | "command") {
+        return None;
+    }
+    let (key, label) = include_key(source, stmt)?;
+    Some((
+        key,
+        stmt,
+        source.offset_to_line_col(stmt.start_byte()).0,
+        label,
+    ))
+}
+
+fn collect_includes<'a>(
+    source: &SourceFile,
+    body: Node<'a>,
+) -> HashMap<String, Vec<(Node<'a>, usize, String)>> {
+    let mut buckets: HashMap<String, Vec<(Node<'a>, usize, String)>> = HashMap::new();
+    for stmt in group_stmts(body) {
+        let Some((key, node, line, label)) = bucket_stmt(source, stmt) else {
+            continue;
+        };
+        buckets.entry(key).or_default().push((node, line, label));
+    }
+    buckets
+}
+
+fn report_bucket(
+    source: &SourceFile,
+    items: &[(Node<'_>, usize, String)],
+    cop: &RepeatedIncludeExample,
+    diagnostics: &mut Vec<Diagnostic>,
+) {
+    let flat: Vec<(Node<'_>, usize)> = items.iter().map(|(n, l, _)| (*n, *l)).collect();
+    let label = items.first().map(|(_, _, l)| l.clone()).unwrap_or_default();
+    each_duplicate_line(&flat, |stmt, _, other| {
+        let (row, col) = method_loc(source, stmt);
+        diagnostics.push(cop.diagnostic(
+            source,
+            row,
+            col,
+            format!(
+                "Repeated include of shared_examples '{label}' on line(s) {}.",
+                other.join(", ")
+            ),
+        ));
+    });
+}
+
+fn scan_level(
+    source: &SourceFile,
+    group: Node<'_>,
+    cop: &RepeatedIncludeExample,
+    diagnostics: &mut Vec<Diagnostic>,
+) {
     let Some(body) = call_block(group).and_then(block_body) else {
         return;
     };
-    let mut buckets: std::collections::HashMap<String, Vec<(Node<'_>, usize, String)>> =
-        std::collections::HashMap::new();
-    for stmt in group_stmts(body) {
-        if !matches!(stmt.kind(), "call" | "command") {
-            continue;
-        }
-        if bare_rspec_call(source, stmt).is_some_and(is_group) {
-            scan_group(source, stmt, cop, diagnostics);
-        }
-        let Some((key, label)) = include_key(source, stmt) else {
-            continue;
-        };
-        let line = source.offset_to_line_col(stmt.start_byte()).0;
-        buckets.entry(key).or_default().push((stmt, line, label));
+    for items in collect_includes(source, body).values() {
+        report_bucket(source, items, cop, diagnostics);
     }
-    for items in buckets.values() {
-        if items.len() < 2 {
-            continue;
-        }
-        let lines: Vec<_> = items.iter().map(|(_, l, _)| *l).collect();
-        let label = items[0].2.clone();
-        let first_line = *lines.iter().min().unwrap_or(&0);
-        for (stmt, line, _) in items {
-            if *line == first_line {
-                continue;
-            }
-            let other: Vec<_> = lines.iter().filter(|l| **l != *line).map(|l| l.to_string()).collect();
-            let meth = method_node(*stmt).unwrap_or(*stmt);
-            let (row, col) = source.offset_to_line_col(meth.start_byte());
-            diagnostics.push(cop.diagnostic(
-                source,
-                row,
-                col,
-                format!(
-                    "Repeated include of shared_examples '{label}' on line(s) {}.",
-                    other.join(", ")
-                ),
-            ));
+    for stmt in group_stmts(body) {
+        if bare_rspec_call(source, stmt).is_some_and(is_group) {
+            scan_level(source, stmt, cop, diagnostics);
         }
     }
 }
@@ -115,7 +149,7 @@ impl Cop for RepeatedIncludeExample {
         if !bare_rspec_call(source, node).is_some_and(is_group) {
             return;
         }
-        scan_group(source, node, self, diagnostics);
+        scan_level(source, node, self, diagnostics);
     }
 }
 

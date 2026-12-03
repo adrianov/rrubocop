@@ -2,8 +2,7 @@
 
 use tree_sitter::Node;
 
-use crate::cop::rspec::helpers::{RSPEC_INCLUDE, bare_rspec_call, is_example_group};
-use crate::cop::shared::method_node;
+use crate::cop::rspec::helpers::{RSPEC_INCLUDE, bare_rspec_call, is_example_group, method_loc};
 use crate::cop::{Cop, CopConfig};
 use crate::diagnostic::Diagnostic;
 use crate::parse::source::SourceFile;
@@ -39,8 +38,7 @@ impl Cop for NestedGroups {
         let max = config.get_usize("Max", 3);
         let depth = nesting_depth(source, node) + 1; // include self
         if depth <= max { return; }
-        let meth = method_node(node).unwrap_or(node);
-        let (line, col) = source.offset_to_line_col(meth.start_byte());
+        let (line, col) = method_loc(source, node);
         diagnostics.push(self.diagnostic(
             source, line, col,
             format!("Maximum example group nesting exceeded [{depth}/{max}]."),
