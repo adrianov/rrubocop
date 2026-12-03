@@ -1,0 +1,11 @@
+str.start_with?("a", "b")
+str.start_with?("a") || other.start_with?("b")
+str.start_with?("a") || str.end_with?("b")
+str.start_with?("a") && str.start_with?("b")
+!str.start_with?("a") || !str.start_with?("b")
+str.start_with?("a") || str.start_with?(foo())
+str.start_with?("a") || str.start_with?(foo.bar)
+start_with?("a") || start_with?("b")
+str.starts_with?("a") || str.starts_with?("b")
+str.end_with?("a") || str.start_with?("b") || foo
+str.end_with?(var1) || str.end_with?(var2)
