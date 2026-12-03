@@ -10,6 +10,7 @@ use super::resolved_inject::{
     inject_string_literals_style, inject_rack_version, inject_redundant_line_break,
     inject_rescue_ensure_alignment, inject_space_after_comma,
 };
+use super::resolved_inject_perf::inject_performance;
 
 impl ResolvedConfig {
     /// Get the resolved config for a specific cop.
@@ -37,6 +38,7 @@ impl ResolvedConfig {
         inject_indentation_width(self, name, config);
         inject_space_after_comma(self, name, config);
         inject_missing_else(self, name, config);
+        inject_performance(self, name, config);
         inject_string_literals_style(self, name, config);
         inject_config_disabled_cops(self, name, config);
     }

@@ -3,6 +3,7 @@ mod bind_call;
 mod caller;
 mod compare_with_block;
 mod count;
+mod delete_affix;
 mod delete_prefix;
 mod delete_suffix;
 mod detect;
@@ -11,18 +12,22 @@ mod end_with;
 mod fixed_size;
 mod flat_map;
 mod inefficient_hash_search;
+mod node_facts;
 mod range_include;
+mod regex_meta;
 mod redundant_block_call;
 mod redundant_match;
 mod redundant_merge;
 mod regexp_match;
 mod reverse_each;
 mod size;
+mod start_end;
 mod start_with;
 mod string_replacement;
 mod times_map;
 mod unfreeze_string;
 mod uri_default_parser;
+mod util;
 
 use crate::cop::registry::CopRegistry;
 
@@ -55,3 +60,4 @@ pub fn register_all(registry: &mut CopRegistry) {
         uri_default_parser::UriDefaultParser,
     );
 }
+

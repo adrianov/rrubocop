@@ -34,6 +34,7 @@ mod resolved_enabled;
 mod resolved_filters;
 mod resolved_fingerprint;
 mod resolved_inject;
+mod resolved_inject_perf;
 mod resolved_state;
 mod ruby_ver;
 mod standard;
