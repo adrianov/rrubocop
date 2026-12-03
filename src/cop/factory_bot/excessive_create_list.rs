@@ -10,7 +10,11 @@ use crate::parse::source::SourceFile;
 pub struct ExcessiveCreateList;
 
 /// RuboCop `factory_call?`: no receiver (unless `ExplicitOnly`) or `FactoryBot` / `FactoryGirl`.
-fn factory_call(source: &SourceFile, recv: Option<Node<'_>>, explicit_only: bool) -> bool {
+pub(super) fn factory_call(
+    source: &SourceFile,
+    recv: Option<Node<'_>>,
+    explicit_only: bool,
+) -> bool {
     let Some(recv) = recv else {
         return !explicit_only;
     };
@@ -37,7 +41,7 @@ fn plain_name(node: Node<'_>) -> bool {
 }
 
 /// Ruby integer literal value; `None` when it overflows (always excessive).
-fn int_value(text: &[u8]) -> Option<u128> {
+pub(super) fn int_value(text: &[u8]) -> Option<u128> {
     let digits: String = String::from_utf8_lossy(text)
         .replace('_', "")
         .to_ascii_lowercase();

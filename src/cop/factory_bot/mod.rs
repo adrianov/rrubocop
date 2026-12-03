@@ -3,6 +3,7 @@ mod attribute_defined_statically;
 mod create_list;
 mod excessive_create_list;
 mod factory_class_name;
+mod support;
 
 use crate::cop::registry::CopRegistry;
 
