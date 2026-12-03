@@ -1,0 +1,1 @@
+expect { run }.to change(Foo, :bar)

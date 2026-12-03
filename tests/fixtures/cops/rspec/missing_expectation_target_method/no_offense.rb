@@ -1,0 +1,1 @@
+expect(something).to be_a Foo
