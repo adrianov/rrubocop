@@ -1,0 +1,11 @@
+'abc'.start_with?('ab')
+'abc'.match?(/^ab/)
+'abc' =~ /^ab/
+'abc'.match?(/\Aa.c/)
+'abc'.match?(/\Aab/i)
+'abc'.match?(/\Aab\z/)
+'abc'.match?(/ab/)
+'abc'.match?(/\A#{foo}ab/)
+match?(/\Aab/)
+'abc'.match?(/\A/)
+'abc'.match?(/\A\sab/)

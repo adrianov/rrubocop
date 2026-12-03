@@ -1,0 +1,11 @@
+'abc'.end_with?('bc')
+'abc'.match?(/bc$/)
+'abc' =~ /bc$/
+'abc'.match?(/b.c\z/)
+'abc'.match?(/bc\z/i)
+'abc'.match?(/\Abc\z/)
+'abc'.match?(/bc/)
+'abc'.match?(/#{foo}bc\z/)
+match?(/bc\z/)
+'abc'.match?(/\z/)
+'abc'.match?(/b\sc\z/)

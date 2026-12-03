@@ -1,0 +1,10 @@
+hash.merge!(a: 1, b: 2, c: 3)
+x = hash.merge!(a: 1)
+hash.merge!(**other)
+hash.merge!(other)
+hash.merge!
+hash.merge!({})
+hash.merge(a: 1)
+merge!(a: 1)
+foo.merge!(a: 1, b: 2)
+foo(hash.merge!(a: 1))
