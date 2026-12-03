@@ -1,8 +1,11 @@
-//! Style/RedundantParentheses — breadth-first tree-sitter port.
+//! Style/RedundantParentheses — drop needless grouping parens.
+//! Covers default RuboCop cases; skips exotic pin/pattern/reparse edges.
+
+mod classify;
+mod ignore;
 
 use tree_sitter::Node;
 
-use crate::cop::style::heuristics::matches_redundant_parentheses;
 use crate::cop::{Cop, CopConfig};
 use crate::diagnostic::Diagnostic;
 use crate::parse::source::SourceFile;
@@ -14,10 +17,6 @@ impl Cop for RedundantParentheses {
         "Style/RedundantParentheses"
     }
 
-    fn redundant_disable_audit(&self) -> bool {
-        false
-    }
-
     fn interested_node_kinds(&self) -> &'static [&'static str] {
         &["parenthesized_statements"]
     }
@@ -26,19 +25,33 @@ impl Cop for RedundantParentheses {
         &self,
         source: &SourceFile,
         node: Node<'_>,
-        config: &CopConfig,
+        _config: &CopConfig,
         diagnostics: &mut Vec<Diagnostic>,
         _corrections: Option<&mut Vec<crate::correction::Correction>>,
     ) {
-        if !matches_redundant_parentheses(source, node, config) {
+        let Some(msg) = offense_message(node) else {
             return;
-        }
+        };
         let (line, col) = source.offset_to_line_col(node.start_byte());
         diagnostics.push(self.diagnostic(
             source,
             line,
             col,
-            "Style/RedundantParentheses offense.".to_string(),
+            format!("Don't use parentheses around {msg}."),
         ));
     }
+}
+
+fn offense_message(node: Node<'_>) -> Option<&'static str> {
+    let kids = crate::cop::shared::named_kids(node);
+    if kids.len() != 1 || ignore::syntax(node) {
+        return None;
+    }
+    classify::message(node, kids[0])
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+    crate::cop_fixture_tests!(RedundantParentheses, "cops/style/redundant_parentheses");
 }
