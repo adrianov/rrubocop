@@ -1,21 +1,19 @@
-//! Style/OptionalArguments — breadth-first tree-sitter port.
+//! Style/OptionalArguments — optional params must trail required ones.
 
 use tree_sitter::Node;
 
-use crate::cop::style::heuristics::matches_optional_arguments;
+use crate::cop::shared::named_kids;
 use crate::cop::{Cop, CopConfig};
 use crate::diagnostic::Diagnostic;
 use crate::parse::source::SourceFile;
 
 pub struct OptionalArguments;
 
+const MSG: &str = "Optional arguments should appear at the end of the argument list.";
+
 impl Cop for OptionalArguments {
     fn name(&self) -> &'static str {
         "Style/OptionalArguments"
-    }
-
-    fn redundant_disable_audit(&self) -> bool {
-        false
     }
 
     fn interested_node_kinds(&self) -> &'static [&'static str] {
@@ -26,19 +24,40 @@ impl Cop for OptionalArguments {
         &self,
         source: &SourceFile,
         node: Node<'_>,
-        config: &CopConfig,
+        _config: &CopConfig,
         diagnostics: &mut Vec<Diagnostic>,
         _corrections: Option<&mut Vec<crate::correction::Correction>>,
     ) {
-        if !matches_optional_arguments(source, node, config) {
+        let Some(params) = node.child_by_field_name("parameters") else {
             return;
+        };
+        for opt in misplaced_optionals(params) {
+            let (line, col) = source.offset_to_line_col(opt.start_byte());
+            diagnostics.push(self.diagnostic(source, line, col, MSG.to_string()));
         }
-        let (line, col) = source.offset_to_line_col(node.start_byte());
-        diagnostics.push(self.diagnostic(
-            source,
-            line,
-            col,
-            "Style/OptionalArguments offense.".to_string(),
-        ));
     }
+}
+
+fn misplaced_optionals(params: Node<'_>) -> Vec<Node<'_>> {
+    let kids = named_kids(params);
+    let Some(max_arg) = kids
+        .iter()
+        .enumerate()
+        .filter(|(_, n)| n.kind() == "identifier")
+        .map(|(i, _)| i)
+        .max()
+    else {
+        return Vec::new();
+    };
+    kids.iter()
+        .enumerate()
+        .filter(|(i, n)| n.kind() == "optional_parameter" && *i < max_arg)
+        .map(|(_, n)| *n)
+        .collect()
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+    crate::cop_fixture_tests!(OptionalArguments, "cops/style/optional_arguments");
 }
