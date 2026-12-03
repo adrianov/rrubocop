@@ -3,6 +3,7 @@ use crate::cop::CopConfig;
 use crate::parse::source::SourceFile;
 use tree_sitter::Node;
 
+#[allow(dead_code)]
 pub fn matches_bare_percent_literals(
     source: &SourceFile,
     node: Node<'_>,
@@ -15,6 +16,7 @@ pub fn matches_bare_percent_literals(
     percent_style_mismatch(b, config.get_str("EnforcedStyle", "bare_percent"))
 }
 
+#[allow(dead_code)]
 fn percent_style_mismatch(b: &[u8], style: &str) -> bool {
     let is_bare = is_bare_percent(b);
     // RuboCop only treats `%Q` as the opposite of bare `%()` — not `%q`.
@@ -25,6 +27,7 @@ fn percent_style_mismatch(b: &[u8], style: &str) -> bool {
     }
 }
 
+#[allow(dead_code)]
 fn is_bare_percent(b: &[u8]) -> bool {
     b.starts_with(b"%(")
         || b.starts_with(b"%[")
@@ -33,6 +36,7 @@ fn is_bare_percent(b: &[u8]) -> bool {
         || (b.len() >= 2 && b[0] == b'%' && !b[1].is_ascii_alphabetic())
 }
 
+#[allow(dead_code)]
 pub fn matches_command_literal(source: &SourceFile, node: Node<'_>, config: &CopConfig) -> bool {
     let b = &source.as_bytes()[node.start_byte()..node.end_byte()];
     let is_pct = b.starts_with(b"%x");
@@ -48,6 +52,7 @@ pub fn matches_command_literal(source: &SourceFile, node: Node<'_>, config: &Cop
     }
 }
 
+#[allow(dead_code)]
 pub fn matches_percent_q_literals(source: &SourceFile, node: Node<'_>, config: &CopConfig) -> bool {
     if node.kind() != "string" {
         return false;

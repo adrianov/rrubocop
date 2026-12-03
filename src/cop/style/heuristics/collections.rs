@@ -3,6 +3,7 @@ use crate::cop::CopConfig;
 use crate::parse::source::SourceFile;
 use tree_sitter::Node;
 
+#[allow(dead_code)]
 pub fn matches_empty_heredoc(source: &SourceFile, node: Node<'_>, _config: &CopConfig) -> bool {
     if node.kind() != "heredoc_body" {
         return false;
@@ -120,6 +121,7 @@ fn word_symbol_rest(rest: &str) -> bool {
     rest.chars().all(|c| c.is_ascii_alphanumeric() || c == '_')
 }
 
+#[allow(dead_code)]
 pub fn matches_symbol_array(_source: &SourceFile, node: Node<'_>, config: &CopConfig) -> bool {
     let style = config.get_str("EnforcedStyle", "percent_i");
     match node.kind() {
@@ -141,6 +143,7 @@ pub fn matches_symbol_array(_source: &SourceFile, node: Node<'_>, config: &CopCo
     }
 }
 
+#[allow(dead_code)]
 pub fn matches_word_array(_source: &SourceFile, node: Node<'_>, config: &CopConfig) -> bool {
     let style = config.get_str("EnforcedStyle", "percent_w");
     match node.kind() {
