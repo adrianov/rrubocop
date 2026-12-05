@@ -8,13 +8,13 @@
     "url": "https://github.com/adrianov/rrubocop",
     "source": "github"
   },
-  "version": "0.8.20",
+  "version": "0.9.0",
   "packages": [
     {
       "registryType": "cargo",
       "registryBaseUrl": "https://crates.io",
       "identifier": "rrubocop",
-      "version": "0.8.20",
+      "version": "0.9.0",
       "transport": {
         "type": "stdio"
       },
