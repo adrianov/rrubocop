@@ -1,3 +1,4 @@
+mod ambiguous_block_association;
 mod ambiguous_operator;
 mod ambiguous_regexp_literal;
 mod assignment_in_condition;
@@ -76,6 +77,7 @@ use crate::cop::registry::CopRegistry;
 
 pub fn register_all(registry: &mut CopRegistry) {
     crate::register_cops!(registry;
+        ambiguous_block_association::AmbiguousBlockAssociation,
         ambiguous_operator::AmbiguousOperator,
         ambiguous_regexp_literal::AmbiguousRegexpLiteral,
         assignment_in_condition::AssignmentInCondition,
