@@ -3,7 +3,7 @@
 use tree_sitter::Node;
 
 use crate::cop::rspec::helpers::{
-    RSPEC_INCLUDE, bare_rspec_call, call_block, has_blank_or_end_after, is_example,
+    RSPEC_INCLUDE, bare_rspec_call, call_block, has_blank_or_end_after, is_example, last_sibling,
 };
 use crate::cop::shared::{call_method_name, push_replace};
 use crate::cop::{Cop, CopConfig};
@@ -106,7 +106,11 @@ impl Cop for EmptyLineAfterExample {
         let Some(name) = example_name(source, node) else {
             return;
         };
-        if has_blank_or_end_after(source, node) || allow_consecutive(source, node, config) {
+        // RuboCop skips the last example in a group (comments after it are fine).
+        if last_sibling(node.parent().unwrap_or(node))
+            || has_blank_or_end_after(source, node)
+            || allow_consecutive(source, node, config)
+        {
             return;
         }
         report_blank(self, source, node, name, diagnostics, &mut corrections);

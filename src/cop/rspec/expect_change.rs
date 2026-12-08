@@ -46,10 +46,18 @@ fn block_inner_send(body: Node<'_>) -> Option<Node<'_>> {
     matches!(stmt.kind(), "call" | "command").then_some(stmt)
 }
 
-fn block_change_pair(source: &SourceFile, block: Node<'_>) -> Option<(String, String)> {
+fn block_change_send(block: Node<'_>) -> Option<Node<'_>> {
     let send = block_inner_send(block_body(block)?)?;
+    argument_nodes(send).is_empty().then_some(send)
+}
+
+fn block_change_pair(source: &SourceFile, block: Node<'_>) -> Option<(String, String)> {
+    let send = block_change_send(block)?;
+    // RuboCop matches const/`send` only — not locals. Tree-sitter cannot
+    // tell a local from a bare method, so keep constants to avoid FPs.
+    let recv = call_receiver(send)
+        .filter(|r| matches!(r.kind(), "constant" | "scope_resolution"))?;
     let meth = call_method_name(source, send)?;
-    let recv = call_receiver(send)?;
     Some((
         node_text(source, recv),
         std::str::from_utf8(meth).ok()?.to_string(),

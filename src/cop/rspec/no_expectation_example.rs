@@ -3,14 +3,9 @@
 use tree_sitter::Node;
 
 use crate::cop::rspec::helpers::{
-    RSPEC_INCLUDE,
-    bare_rspec_call,
-    block_body,
-    call_block,
-    is_expectation,
-    method_loc,
+    RSPEC_INCLUDE, bare_rspec_call, block_body, call_block, is_expectation, is_runner, method_loc,
 };
-use crate::cop::shared::{call_method_name, call_receiver, for_each_descendant};
+use crate::cop::shared::{call_method_name, call_receiver, for_each_descendant, node_bytes};
 use crate::cop::{Cop, CopConfig};
 use crate::diagnostic::Diagnostic;
 use crate::parse::source::SourceFile;
@@ -19,17 +14,30 @@ pub struct NoExpectationExample;
 const MSG: &str = "No expectation found in this example.";
 const REGULAR: &[&[u8]] = &[b"it", b"specify", b"example", b"fit", b"fspecify", b"fexample", b"focus"];
 
+fn is_expected_runner(source: &SourceFile, n: Node<'_>) -> bool {
+    is_runner(call_method_name(source, n).unwrap_or(b""))
+        && call_receiver(n).is_some_and(|recv| {
+            recv.kind() == "identifier" && node_bytes(source, recv) == b"is_expected"
+        })
+}
+
+fn bare_expectation(source: &SourceFile, n: Node<'_>) -> bool {
+    call_receiver(n).is_none()
+        && call_method_name(source, n).is_some_and(|m| {
+            is_expectation(m)
+                || matches!(m, b"should" | b"should_not")
+                || std::str::from_utf8(m).unwrap_or("").starts_with("expect_")
+                || std::str::from_utf8(m).unwrap_or("").starts_with("assert_")
+        })
+}
+
 fn has_expectation(source: &SourceFile, body: Node<'_>) -> bool {
     let mut found = false;
     for_each_descendant(body, |n| {
-        if found || !matches!(n.kind(), "call" | "command") || call_receiver(n).is_some() {
+        if found || !matches!(n.kind(), "call" | "command") {
             return;
         }
-        if call_method_name(source, n).is_some_and(|m| {
-            is_expectation(m)
-                || std::str::from_utf8(m).unwrap_or("").starts_with("expect_")
-                || std::str::from_utf8(m).unwrap_or("").starts_with("assert_")
-        }) {
+        if bare_expectation(source, n) || is_expected_runner(source, n) {
             found = true;
         }
     });

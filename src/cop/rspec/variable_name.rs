@@ -11,9 +11,12 @@ pub struct VariableName;
 const MSG: &str = "Use snake_case for variable names.";
 
 fn is_snake(name: &[u8]) -> bool {
-    !name.is_empty()
-        && name[0].is_ascii_lowercase()
-        && name.iter().all(|&b| b.is_ascii_lowercase() || b.is_ascii_digit() || b == b'_')
+    let body = name.strip_suffix(b"?").or_else(|| name.strip_suffix(b"!")).unwrap_or(name);
+    !body.is_empty()
+        && body[0].is_ascii_lowercase()
+        && body
+            .iter()
+            .all(|&b| b.is_ascii_lowercase() || b.is_ascii_digit() || b == b'_')
 }
 
 impl Cop for VariableName {

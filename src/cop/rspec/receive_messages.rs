@@ -14,22 +14,6 @@ pub struct ReceiveMessages;
 
 type StubEntry = (usize, usize, Vec<u8>);
 
-fn find_receive<'a>(source: &SourceFile, mut node: Node<'a>) -> Option<Node<'a>> {
-    for _ in 0..8 {
-        if call_method_name(source, node) == Some(b"receive") {
-            return Some(node);
-        }
-        node = call_receiver(node)?;
-    }
-    None
-}
-
-fn receive_sym(source: &SourceFile, chain: Node<'_>) -> Option<Vec<u8>> {
-    let receive = find_receive(source, chain)?;
-    let sym = argument_nodes(receive).into_iter().next()?;
-    Some(node_bytes(source, sym).to_vec())
-}
-
 fn allow_target<'a>(source: &SourceFile, stmt: Node<'a>) -> Option<Node<'a>> {
     if call_method_name(source, stmt) != Some(b"to") {
         return None;
@@ -38,12 +22,21 @@ fn allow_target<'a>(source: &SourceFile, stmt: Node<'a>) -> Option<Node<'a>> {
     (call_method_name(source, allow) == Some(b"allow")).then_some(allow)
 }
 
-fn and_return_sym(source: &SourceFile, stmt: Node<'_>) -> Option<Vec<u8>> {
-    let chain = argument_nodes(stmt).into_iter().next()?;
-    if call_method_name(source, chain) != Some(b"and_return") {
+fn direct_receive_sym(source: &SourceFile, and_return: Node<'_>) -> Option<Vec<u8>> {
+    // RuboCop requires `receive(:x).and_return(...)` — no `.with` in between.
+    let recv = call_receiver(and_return)?;
+    if call_method_name(source, recv) != Some(b"receive") {
         return None;
     }
-    receive_sym(source, chain)
+    let sym = argument_nodes(recv).into_iter().next()?;
+    Some(node_bytes(source, sym).to_vec())
+}
+
+fn and_return_sym(source: &SourceFile, stmt: Node<'_>) -> Option<Vec<u8>> {
+    let chain = argument_nodes(stmt).into_iter().next()?;
+    (call_method_name(source, chain) == Some(b"and_return"))
+        .then(|| direct_receive_sym(source, chain))
+        .flatten()
 }
 
 fn allow_stub(source: &SourceFile, stmt: Node<'_>) -> Option<(Vec<u8>, Vec<u8>)> {

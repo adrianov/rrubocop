@@ -171,7 +171,6 @@ pub fn inside_example(source: &SourceFile, node: Node<'_>) -> bool {
 }
 
 /// True when the line after `end_node` is blank or `end` (group closing).
-#[allow(dead_code)]
 pub fn has_blank_or_end_after(source: &SourceFile, end_node: Node<'_>) -> bool {
     let end_line = source.offset_to_line_col(end_node.end_byte()).0;
     let Some(next_start) = source.line_start(end_line + 1) else {
@@ -186,7 +185,6 @@ pub fn has_blank_or_end_after(source: &SourceFile, end_node: Node<'_>) -> bool {
     next.is_empty() || next == "end"
 }
 
-#[allow(dead_code)]
 fn last_named_non_comment(parent: Node<'_>) -> Option<Node<'_>> {
     (0..parent.named_child_count())
         .rev()
@@ -194,7 +192,6 @@ fn last_named_non_comment(parent: Node<'_>) -> Option<Node<'_>> {
 }
 
 /// True when `node` is the last statement in its parent begin/body.
-#[allow(dead_code)]
 pub fn last_sibling(node: Node<'_>) -> bool {
     node.parent()
         .and_then(last_named_non_comment)
@@ -222,6 +219,18 @@ pub fn call_block(node: Node<'_>) -> Option<Node<'_>> {
     let mut cur = node.walk();
     node.children(&mut cur)
         .find(|c| matches!(c.kind(), "do_block" | "block"))
+}
+
+/// Walk a call chain for a bare `receive` (not `have_received`).
+pub fn chain_has_receive(source: &SourceFile, node: Node<'_>) -> bool {
+    let mut cur = Some(node);
+    while let Some(n) = cur {
+        if call_method_name(source, n) == Some(b"receive") {
+            return true;
+        }
+        cur = call_receiver(n);
+    }
+    false
 }
 
 pub fn block_body(block: Node<'_>) -> Option<Node<'_>> {

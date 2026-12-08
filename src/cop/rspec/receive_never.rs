@@ -2,7 +2,7 @@
 
 use tree_sitter::Node;
 
-use crate::cop::rspec::helpers::{RSPEC_INCLUDE, is_expectation, method_loc};
+use crate::cop::rspec::helpers::{RSPEC_INCLUDE, chain_has_receive, is_expectation, method_loc};
 use crate::cop::shared::{call_method_name, call_receiver, method_node, node_bytes, push_replace};
 use crate::cop::{Cop, CopConfig};
 use crate::correction::Correction;
@@ -12,17 +12,6 @@ use crate::parse::source::SourceFile;
 pub struct ReceiveNever;
 
 const MSG: &str = "Use `not_to receive` instead of `never`.";
-
-fn chain_has_receive(source: &SourceFile, node: Node<'_>) -> bool {
-    let mut cur = Some(node);
-    while let Some(n) = cur {
-        if call_method_name(source, n) == Some(b"receive") {
-            return true;
-        }
-        cur = call_receiver(n);
-    }
-    false
-}
 
 fn is_expect_receiver(source: &SourceFile, recv: Node<'_>) -> bool {
     if call_method_name(source, recv) == Some(b"expect") {

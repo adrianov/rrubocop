@@ -7,4 +7,11 @@ RSpec.describe Foo do
 
   it { one }
   it { two }
+
+  context 'trailing enable comment' do
+    # rubocop:disable Style/Semicolon
+    it { one }
+    it { two }
+    # rubocop:enable Style/Semicolon
+  end
 end

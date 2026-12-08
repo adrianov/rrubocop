@@ -24,44 +24,61 @@ fn runner_matcher<'a>(source: &'a SourceFile, runner: Node<'a>) -> Option<Node<'
     })
 }
 
-fn boolean_matcher(source: &SourceFile, node: Node<'_>) -> bool {
-    if node.kind() == "identifier" {
-        return matches!(
-            node_bytes(source, node),
-            b"be_truthy"
-                | b"be_falsey"
-                | b"be_falsy"
-                | b"a_truthy_value"
-                | b"a_falsey_value"
-                | b"a_falsy_value"
-        );
-    }
-    let Some(method) = call_method_name(source, node) else {
-        return false;
+fn boolthy_matcher(source: &SourceFile, node: Node<'_>) -> bool {
+    let name = if node.kind() == "identifier" {
+        node_bytes(source, node)
+    } else {
+        call_method_name(source, node).unwrap_or(b"")
     };
-    if matches!(
-        method,
+    matches!(
+        name,
         b"be_truthy"
             | b"be_falsey"
             | b"be_falsy"
             | b"a_truthy_value"
             | b"a_falsey_value"
             | b"a_falsy_value"
-    ) {
+    )
+}
+
+fn be_bool_matcher(source: &SourceFile, node: Node<'_>) -> bool {
+    matches!(
+        call_method_name(source, node).unwrap_or(b""),
+        b"be" | b"eq" | b"eql" | b"equal"
+    ) && argument_nodes(node)
+        .first()
+        .is_some_and(|a| matches!(a.kind(), "true" | "false"))
+}
+
+/// RuboCop `Strict: true` (default) only treats `be_truthy`/`be_falsey` as
+/// replaceable; `be(true)` / `eq(true)` are allowed.
+fn boolean_matcher(source: &SourceFile, node: Node<'_>, strict: bool) -> bool {
+    if boolthy_matcher(source, node) {
         return true;
     }
-    matches!(method, b"be" | b"eq" | b"eql" | b"equal")
-        && argument_nodes(node)
-            .first()
-            .is_some_and(|a| matches!(a.kind(), "true" | "false"))
+    !strict && be_bool_matcher(source, node)
+}
+
+fn trailing_numblock(source: &SourceFile, node: Node<'_>) -> bool {
+    let mut cur = node.walk();
+    node.named_children(&mut cur).any(|c| {
+        matches!(c.kind(), "block" | "do_block")
+            && crate::cop::shared::has_numblock_param(source, c)
+    })
 }
 
 fn predicate_method<'a>(source: &'a SourceFile, node: Node<'a>) -> Option<&'a [u8]> {
+    // RuboCop requires a receiver (`foo.bar?`), not a bare `bar?`.
+    call_receiver(node)?;
     let method = call_method_name(source, node)?;
     if !method.ends_with(b"?") {
         return None;
     }
     if method == b"respond_to?" && argument_nodes(node).len() > 1 {
+        return None;
+    }
+    // RuboCop PredicateMatcher skips numbered-parameter blocks (no NumblockHandler).
+    if trailing_numblock(source, node) {
         return None;
     }
     Some(method)
@@ -99,11 +116,15 @@ fn inflected_message(pred: &[u8]) -> String {
     format!("Prefer using `{matcher_name}` matcher over `{pred_str}`.")
 }
 
-fn inflected_offense<'a>(source: &'a SourceFile, node: Node<'a>) -> Option<(Node<'a>, String)> {
+fn inflected_offense<'a>(
+    source: &'a SourceFile,
+    node: Node<'a>,
+    strict: bool,
+) -> Option<(Node<'a>, String)> {
     let (_, actual) = expect_actual(source, node)?;
     let pred = predicate_method(source, actual)?;
     let matcher = runner_matcher(source, node)?;
-    if !boolean_matcher(source, matcher) {
+    if !boolean_matcher(source, matcher, strict) {
         return None;
     }
     Some((method_node(actual).unwrap_or(actual), inflected_message(pred)))
@@ -137,7 +158,9 @@ impl Cop for PredicateMatcher {
         if config.get_str("EnforcedStyle", "inflected") != "inflected" {
             return;
         }
-        let Some((at, msg)) = inflected_offense(source, node) else {
+        let Some((at, msg)) =
+            inflected_offense(source, node, config.get_bool("Strict", true))
+        else {
             return;
         };
         let (line, col) = source.offset_to_line_col(at.start_byte());

@@ -54,9 +54,13 @@ fn ignored_type(source: &SourceFile, node: Node<'_>) -> bool {
         .is_some_and(|meta| meta.pairs.iter().any(|pair| pair_is_ignored_type(source, *pair)))
 }
 
+fn const_like_node(node: Node<'_>) -> bool {
+    matches!(node.kind(), "constant" | "scope_resolution")
+}
+
 fn bad_first_arg<'a>(source: &SourceFile, node: Node<'a>) -> Option<Node<'a>> {
     let first = argument_nodes(node).into_iter().next()?;
-    if first.kind() == "constant" {
+    if const_like_node(first) {
         return None;
     }
     if string_lit_text(source, first).is_some_and(const_like_string) {

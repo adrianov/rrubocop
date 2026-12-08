@@ -86,10 +86,9 @@ fn collect_examples<'a>(
     buckets: &mut HashMap<String, Vec<(Node<'a>, usize)>>,
 ) {
     for stmt in group_stmts(body) {
+        // Only examples directly in this group — nested groups are scanned
+        // when the walker visits them (RuboCop compares within one group).
         if bare_rspec_call(source, stmt).is_some_and(is_group) {
-            if let Some(inner) = call_block(stmt).and_then(block_body) {
-                collect_examples(source, inner, buckets);
-            }
             continue;
         }
         let Some((key, node, line)) = bucket_stmt(source, stmt) else {

@@ -2,7 +2,7 @@
 
 use tree_sitter::Node;
 
-use crate::cop::rspec::helpers::{RSPEC_INCLUDE, method_loc, method_span};
+use crate::cop::rspec::helpers::{RSPEC_INCLUDE, chain_has_receive, method_loc, method_span};
 use crate::cop::shared::{
     argument_nodes, call_method_name, call_receiver, node_bytes, push_replace,
 };
@@ -39,6 +39,10 @@ fn count_matcher<'a>(
         return None;
     }
     let recv = call_receiver(times)?;
+    // RuboCop only flags `.exactly(n).times` on a `receive` stub chain.
+    if !chain_has_receive(source, recv) {
+        return None;
+    }
     let m = call_method_name(source, recv)?;
     let (repl, label) = count_replacement(m, count_digit(source, recv)?)?;
     Some((recv, repl, label))

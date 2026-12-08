@@ -27,7 +27,9 @@ fn has_example(source: &SourceFile, name: &[u8], stmt: Node<'_>) -> bool {
     if is_example(name) || pending_or_skip(name) || include_example_call(name) {
         return true;
     }
-    if !is_group(name) {
+    // Recurse into groups and into iterator blocks that define examples
+    // (`{}.each_value { it ... }`), matching RuboCop EmptyExampleGroup.
+    if !is_group(name) && call_block(stmt).is_none() {
         return false;
     }
     call_block(stmt)

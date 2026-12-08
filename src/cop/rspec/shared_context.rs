@@ -3,8 +3,7 @@
 use tree_sitter::Node;
 
 use crate::cop::rspec::helpers::{
-    RSPEC_INCLUDE, bare_rspec_call, block_body, call_block, group_stmts, is_example,
-    is_let_helper, method_loc,
+    RSPEC_INCLUDE, bare_rspec_call, block_body, call_block, is_example, is_let_helper, method_loc,
 };
 use crate::cop::shared::{call_method_name, push_replace};
 use crate::cop::{Cop, CopConfig};
@@ -16,22 +15,34 @@ pub struct SharedContext;
 const MSG_EXAMPLES: &str = "Use `shared_examples` when you don't define context.";
 const MSG_CONTEXT: &str = "Use `shared_context` when you don't define examples.";
 
-fn has_examples(source: &SourceFile, body: Node<'_>) -> bool {
-    group_stmts(body).iter().any(|s| {
-        matches!(s.kind(), "call" | "command")
-            && bare_rspec_call(source, *s).is_some_and(is_example)
-    })
-}
-
 fn is_context_helper(method: &[u8]) -> bool {
     is_let_helper(method) || matches!(method, b"before" | b"after" | b"around")
 }
 
+fn bare_or_call<'a>(source: &'a SourceFile, node: Node<'_>) -> Option<&'a [u8]> {
+    bare_rspec_call(source, node).or_else(|| call_method_name(source, node))
+}
+
+/// RuboCop searches the whole shared group subtree for examples/setup.
+fn subtree_has(source: &SourceFile, body: Node<'_>, pred: impl Fn(&[u8]) -> bool) -> bool {
+    let mut found = false;
+    crate::cop::shared::for_each_descendant(body, |n| {
+        if found || !matches!(n.kind(), "call" | "command") {
+            return;
+        }
+        if bare_or_call(source, n).is_some_and(|m| pred(m)) {
+            found = true;
+        }
+    });
+    found
+}
+
+fn has_examples(source: &SourceFile, body: Node<'_>) -> bool {
+    subtree_has(source, body, is_example)
+}
+
 fn has_context(source: &SourceFile, body: Node<'_>) -> bool {
-    group_stmts(body).iter().any(|s| {
-        matches!(s.kind(), "call" | "command")
-            && bare_rspec_call(source, *s).is_some_and(is_context_helper)
-    })
+    subtree_has(source, body, is_context_helper)
 }
 
 fn mismatch_replacement(

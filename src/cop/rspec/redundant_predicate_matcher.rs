@@ -3,7 +3,7 @@
 use tree_sitter::Node;
 
 use crate::cop::rspec::helpers::{RSPEC_INCLUDE, method_span};
-use crate::cop::shared::{call_method_name, push_replace};
+use crate::cop::shared::{argument_nodes, call_method_name, push_replace};
 use crate::cop::{Cop, CopConfig};
 use crate::correction::Correction;
 use crate::diagnostic::Diagnostic;
@@ -11,20 +11,60 @@ use crate::parse::source::SourceFile;
 
 pub struct RedundantPredicateMatcher;
 
-fn preferred(method: &[u8]) -> Option<String> {
-    let s = std::str::from_utf8(method).ok()?;
-    let rest = s.strip_prefix("be_")?;
-    let name = if rest == "exists" { "exist" } else { rest };
-    Some(name.into())
+/// RuboCop `RESTRICT_ON_SEND` — only these `be_*` forms have a bare matcher.
+const REDUNDANT: &[&[u8]] = &[
+    b"be_all",
+    b"be_cover",
+    b"be_end_with",
+    b"be_eql",
+    b"be_equal",
+    b"be_exist",
+    b"be_exists",
+    b"be_include",
+    b"be_match",
+    b"be_respond_to",
+    b"be_start_with",
+];
+
+fn preferred(method: &[u8]) -> Option<&'static str> {
+    match method {
+        b"be_all" => Some("all"),
+        b"be_cover" => Some("cover"),
+        b"be_end_with" => Some("end_with"),
+        b"be_eql" => Some("eql"),
+        b"be_equal" => Some("equal"),
+        b"be_exist" | b"be_exists" => Some("exist"),
+        b"be_include" => Some("include"),
+        b"be_match" => Some("match"),
+        b"be_respond_to" => Some("respond_to"),
+        b"be_start_with" => Some("start_with"),
+        _ => None,
+    }
 }
 
-fn boolean_matcher(method: &[u8]) -> bool {
-    matches!(method, b"be_truthy" | b"be_falsey" | b"be_falsy" | b"be_nil")
+fn parent_is_block(node: Node<'_>) -> bool {
+    node.parent()
+        .is_some_and(|p| matches!(p.kind(), "block" | "do_block"))
 }
 
-fn redundant_pref<'a>(source: &'a SourceFile, node: Node<'a>) -> Option<(&'a [u8], String)> {
+fn replaceable(source: &SourceFile, node: Node<'_>) -> bool {
+    if call_method_name(source, node) != Some(b"be_all") {
+        return true;
+    }
+    argument_nodes(node)
+        .first()
+        .is_some_and(|a| matches!(a.kind(), "call" | "command" | "identifier"))
+}
+
+fn offense<'a>(source: &'a SourceFile, node: Node<'a>) -> Option<(&'a [u8], &'static str)> {
     let method = call_method_name(source, node)?;
-    if !method.starts_with(b"be_") || boolean_matcher(method) {
+    if !REDUNDANT.contains(&method) {
+        return None;
+    }
+    if argument_nodes(node).is_empty() || parent_is_block(node) {
+        return None;
+    }
+    if !replaceable(source, node) {
         return None;
     }
     Some((method, preferred(method)?))
@@ -43,6 +83,9 @@ impl Cop for RedundantPredicateMatcher {
     fn interested_node_kinds(&self) -> &'static [&'static str] {
         &["call", "command"]
     }
+    fn interested_call_names(&self) -> &'static [&'static [u8]] {
+        REDUNDANT
+    }
 
     fn check_node(
         &self,
@@ -52,7 +95,7 @@ impl Cop for RedundantPredicateMatcher {
         diagnostics: &mut Vec<Diagnostic>,
         mut corrections: Option<&mut Vec<Correction>>,
     ) {
-        let Some((method, pref)) = redundant_pref(source, node) else {
+        let Some((method, pref)) = offense(source, node) else {
             return;
         };
         let (start, end) = method_span(node);
@@ -64,7 +107,10 @@ impl Cop for RedundantPredicateMatcher {
             col,
             format!("Use `{pref}` instead of `{original}`."),
         );
-        if push_replace(&mut corrections, start, end, &pref, self.name()) {
+        // RuboCop does not autocorrect `be_all` (becomes `all be(...)`).
+        let can_fix = method != b"be_all"
+            && push_replace(&mut corrections, start, end, pref, self.name());
+        if can_fix {
             diag.corrected = true;
         }
         diagnostics.push(diag);

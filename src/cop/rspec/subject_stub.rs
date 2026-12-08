@@ -90,6 +90,32 @@ fn push_stub_offense(
     diagnostics.push(diag);
 }
 
+/// Locals assigned in the example shadow subject helpers (RuboCop uses lvar vs send).
+fn assigned_names(source: &SourceFile, body: Node<'_>) -> Vec<Vec<u8>> {
+    let mut out = Vec::new();
+    for stmt in group_stmts(body) {
+        if stmt.kind() != "assignment" {
+            continue;
+        }
+        let Some(left) = stmt.child_by_field_name("left") else {
+            continue;
+        };
+        if left.kind() == "identifier" {
+            out.push(node_bytes(source, left).to_vec());
+        }
+    }
+    out
+}
+
+fn unshadowed_names(source: &SourceFile, body: Node<'_>, names: &[Vec<u8>]) -> Vec<Vec<u8>> {
+    let shadowed = assigned_names(source, body);
+    names
+        .iter()
+        .filter(|n| !shadowed.iter().any(|s| s == *n))
+        .cloned()
+        .collect()
+}
+
 fn scan_example_body(
     source: &SourceFile,
     body: Node<'_>,
@@ -97,14 +123,15 @@ fn scan_example_body(
     cop: &SubjectStub,
     diagnostics: &mut Vec<Diagnostic>,
 ) {
+    let effective = unshadowed_names(source, body, names);
     for stmt in group_stmts(body) {
-        if matches!(stmt.kind(), "call" | "command") && stub_call(source, stmt, names) {
+        if matches!(stmt.kind(), "call" | "command") && stub_call(source, stmt, &effective) {
             if let Some(allow) = call_receiver(stmt) {
                 push_stub_offense(source, cop, allow, diagnostics);
             }
         } else if matches!(stmt.kind(), "do_block" | "block") {
             if let Some(inner) = stmt.child_by_field_name("body") {
-                scan_example_body(source, inner, names, cop, diagnostics);
+                scan_example_body(source, inner, &effective, cop, diagnostics);
             }
         }
     }
