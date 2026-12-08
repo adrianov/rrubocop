@@ -1,12 +1,16 @@
 //! Style/SymbolProc — prefer `&:method` over single-call blocks.
 //! Covers default RuboCop behavior; skips exotic ActiveSupport / hash edges.
 
+mod detect;
+
 use tree_sitter::Node;
 
-use crate::cop::shared::{argument_nodes, call_method_name, call_receiver, named_kids, node_bytes};
+use crate::cop::shared::{argument_nodes, call_method_name, call_receiver, node_bytes};
 use crate::cop::{Cop, CopConfig};
 use crate::diagnostic::Diagnostic;
 use crate::parse::source::SourceFile;
+
+use detect::match_symbol_proc;
 
 pub struct SymbolProc;
 
@@ -59,6 +63,12 @@ fn skip(source: &SourceFile, dispatch: Node<'_>, block: Node<'_>, config: &CopCo
     if method_allowed(config, name) {
         return true;
     }
+    // RuboCop SymbolProc skips lambda/proc/Proc.new when ActiveSupport is on.
+    if config.get_bool("ActiveSupportExtensionsEnabled", false)
+        && (matches!(name, b"lambda" | b"proc") || proc_new(source, dispatch))
+    {
+        return true;
+    }
     if config.get_bool("AllowMethodsWithArguments", false) && !argument_nodes(dispatch).is_empty()
     {
         return true;
@@ -90,6 +100,13 @@ fn unsafe_receiver(source: &SourceFile, dispatch: Node<'_>) -> bool {
         || (recv.kind() == "array" && matches!(name, b"min" | b"max"))
 }
 
+fn proc_new(source: &SourceFile, dispatch: Node<'_>) -> bool {
+    call_method_name(source, dispatch) == Some(b"new")
+        && call_receiver(dispatch).is_some_and(|r| {
+            r.kind() == "constant" && node_bytes(source, r) == b"Proc"
+        })
+}
+
 fn block_has_comment(block: Node<'_>) -> bool {
     let mut found = false;
     walk(block, &mut |n| {
@@ -98,59 +115,6 @@ fn block_has_comment(block: Node<'_>) -> bool {
         }
     });
     found
-}
-
-fn match_symbol_proc<'a>(
-    source: &'a SourceFile,
-    block: Node<'a>,
-) -> Option<(Node<'a>, &'a [u8])> {
-    let dispatch = block_dispatch(block)?;
-    let call = sole_call(block.child_by_field_name("body")?)?;
-    let method = call_method_name(source, call)?;
-    if call_has_args(call) {
-        return None;
-    }
-    let recv = call_receiver(call)?;
-    receiver_is_block_arg(source, block, recv).then_some((dispatch, method))
-}
-
-fn call_has_args(call: Node<'_>) -> bool {
-    call.child_by_field_name("arguments").is_some_and(|a| {
-        let mut cur = a.walk();
-        a.named_children(&mut cur).next().is_some()
-    })
-}
-
-fn block_dispatch(block: Node<'_>) -> Option<Node<'_>> {
-    let parent = block.parent()?;
-    matches!(parent.kind(), "call" | "command" | "command_call").then_some(parent)
-}
-
-fn sole_call(body: Node<'_>) -> Option<Node<'_>> {
-    match body.kind() {
-        "call" | "command" | "command_call" => Some(body),
-        _ => {
-            let kids = named_kids(body);
-            (kids.len() == 1 && matches!(kids[0].kind(), "call" | "command" | "command_call"))
-                .then(|| kids[0])
-        }
-    }
-}
-
-fn receiver_is_block_arg(source: &SourceFile, block: Node<'_>, recv: Node<'_>) -> bool {
-    if recv.kind() != "identifier" {
-        return false;
-    }
-    let name = node_bytes(source, recv);
-    if let Some(params) = block.child_by_field_name("parameters") {
-        let kids = named_kids(params);
-        return kids.len() == 1
-            && kids[0].kind() == "identifier"
-            && node_bytes(source, kids[0]) == name
-            && !node_bytes(source, params).contains(&b',');
-    }
-    // numblock / itblock — no parameters node
-    matches!(name, b"_1" | b"it")
 }
 
 fn walk(node: Node<'_>, f: &mut impl FnMut(Node<'_>)) {

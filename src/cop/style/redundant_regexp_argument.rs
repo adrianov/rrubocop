@@ -26,36 +26,97 @@ fn slash_body_flags(bytes: &[u8]) -> Option<(&[u8], &[u8])> {
     (end > 1).then_some((&bytes[1..end], &bytes[end + 1..]))
 }
 
+/// RuboCop `LITERAL_REGEX` non-literal escape tails: `\\[^AbBdDgGhHkpPRwWXsSzZ0-9]` is still literal.
+const META_ESCAPE: &[u8] = b"AbBdDgGhHkpPRwWXsSzZ0-9";
+
+/// String escapes RuboCop keeps when rewriting `/…/` → a string (see `STR_SPECIAL_CHARS`).
+fn str_special_escape(esc: u8) -> bool {
+    matches!(
+        esc,
+        b'a' | b'c' | b'C' | b'e' | b'f' | b'M' | b'n' | b'"' | b'\'' | b'\\' | b't' | b'b'
+            | b'r' | b'u' | b'v' | b'x' | b'0'..=b'7'
+    )
+}
+
+fn is_plain_literal(c: u8) -> bool {
+    // RuboCop: `[\w\s\-,"'!#%&<>=;:`~/]`
+    matches!(
+        c,
+        b'a'..=b'z'
+            | b'A'..=b'Z'
+            | b'0'..=b'9'
+            | b'_'
+            | b' '
+            | b'\t'
+            | b'\n'
+            | b'\r'
+            | b'-'
+            | b','
+            | b'"'
+            | b'\''
+            | b'!'
+            | b'#'
+            | b'%'
+            | b'&'
+            | b'<'
+            | b'>'
+            | b'='
+            | b';'
+            | b':'
+            | b'`'
+            | b'~'
+            | b'/'
+    )
+}
+
 fn has_meta(body: &[u8]) -> bool {
     let mut i = 0;
     while i < body.len() {
-        match body[i] {
-            b'\\' if i + 1 < body.len() => i += 2,
-            b'.' | b'*' | b'+' | b'?' | b'[' | b']' | b'(' | b')' | b'{' | b'}' | b'|'
-            | b'^' | b'$' => return true,
-            _ => i += 1,
+        if body[i] == b'\\' {
+            if i + 1 >= body.len() || META_ESCAPE.contains(&body[i + 1]) {
+                return true;
+            }
+            i += 2;
+        } else if is_plain_literal(body[i]) {
+            i += 1;
+        } else {
+            return true;
         }
     }
     false
 }
 
-fn prefer_string(body: &[u8]) -> String {
+fn rewrite_body(body: &[u8]) -> String {
     let mut out = String::new();
     let mut i = 0;
     while i < body.len() {
         if body[i] == b'\\' && i + 1 < body.len() {
-            out.push(body[i + 1] as char);
+            let esc = body[i + 1];
+            if str_special_escape(esc) {
+                out.push('\\');
+            }
+            out.push(esc as char);
             i += 2;
         } else {
             out.push(body[i] as char);
             i += 1;
         }
     }
-    if out.contains('\'') {
+    out
+}
+
+fn quote_prefer(out: &str) -> String {
+    if out.contains('\\') && !out.contains('\'') {
+        format!("\"{out}\"")
+    } else if out.contains('\'') {
         format!("\"{}\"", out.replace('"', "\\\""))
     } else {
         format!("'{out}'")
     }
+}
+
+fn prefer_string(body: &[u8]) -> String {
+    quote_prefer(&rewrite_body(body))
 }
 
 fn deterministic_body(source: &SourceFile, arg: Node<'_>) -> Option<String> {

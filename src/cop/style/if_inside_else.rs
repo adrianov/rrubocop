@@ -40,7 +40,8 @@ impl Cop for IfInsideElse {
 
 fn nested_if_in_else<'a>(node: Node<'a>, config: &CopConfig) -> Option<Node<'a>> {
     let else_n = child_kind(node, "else")?;
-    let inner = else_body(else_n)?;
+    // RuboCop only rewrites when `else` contains a single if / if-modifier.
+    let inner = sole_else_stmt(else_n)?;
     if inner.kind() == "if" {
         return Some(inner);
     }
@@ -50,11 +51,19 @@ fn nested_if_in_else<'a>(node: Node<'a>, config: &CopConfig) -> Option<Node<'a>>
     None
 }
 
-fn else_body(else_n: Node<'_>) -> Option<Node<'_>> {
+fn sole_else_stmt(else_n: Node<'_>) -> Option<Node<'_>> {
     let mut cur = else_n.walk();
-    else_n
+    let kids: Vec<_> = else_n
         .named_children(&mut cur)
-        .find(|c| c.kind() != "else")
+        .filter(|c| c.kind() != "else")
+        .collect();
+    let only = (kids.len() == 1).then_some(kids[0])?;
+    if matches!(only.kind(), "begin" | "body_statement") {
+        let inner = crate::cop::shared::named_kids(only);
+        (inner.len() == 1).then_some(inner[0])
+    } else {
+        Some(only)
+    }
 }
 
 fn keyword_if<'a>(source: &'a SourceFile, node: Node<'a>) -> Option<Node<'a>> {

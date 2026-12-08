@@ -38,7 +38,17 @@ fn unwrap_body(body: Node<'_>) -> Node<'_> {
     match body.kind() {
         "begin" | "body_statement" | "block_body" => {
             let mut cur = body.walk();
-            body.named_children(&mut cur).last().unwrap_or(body)
+            body.named_children(&mut cur)
+                .last()
+                .map(unwrap_body)
+                .unwrap_or(body)
+        }
+        "then" | "else" => {
+            let mut cur = body.walk();
+            body.named_children(&mut cur)
+                .find(|c| !matches!(c.kind(), "then" | "else"))
+                .map(unwrap_body)
+                .unwrap_or(body)
         }
         _ => body,
     }
@@ -51,7 +61,13 @@ fn body_last_stmt(body: Node<'_>) -> Option<Node<'_>> {
 fn branch_expr(node: Node<'_>) -> Option<Node<'_>> {
     let branch = node
         .child_by_field_name("consequence")
-        .or_else(|| node.child_by_field_name("body"))?;
+        .or_else(|| node.child_by_field_name("body"))
+        .or_else(|| {
+            // tree-sitter `unless` / `if` often use a `then` child without fields.
+            let mut cur = node.walk();
+            node.named_children(&mut cur)
+                .find(|c| matches!(c.kind(), "then" | "else"))
+        })?;
     Some(unwrap_body(branch))
 }
 
@@ -146,3 +162,5 @@ mod tests {
     use super::*;
     crate::cop_fixture_tests!(Next, "cops/style/next");
 }
+
+

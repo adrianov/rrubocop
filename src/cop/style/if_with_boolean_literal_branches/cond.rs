@@ -2,7 +2,7 @@
 
 use tree_sitter::Node;
 
-use crate::cop::shared::{call_method_name, node_bytes};
+use crate::cop::shared::{call_method_name, call_safe_navigation, node_bytes};
 use crate::cop::CopConfig;
 use crate::parse::source::SourceFile;
 
@@ -134,6 +134,10 @@ fn comparison_binary(source: &SourceFile, node: Node<'_>) -> bool {
 }
 
 fn predicate_call(source: &SourceFile, node: Node<'_>, config: &CopConfig) -> bool {
+    // RuboCop matches `send`, not `csend` (`&.include?` is not a boolean assume).
+    if call_safe_navigation(node) {
+        return false;
+    }
     let Some(name) = call_method_name(source, node) else {
         return false;
     };

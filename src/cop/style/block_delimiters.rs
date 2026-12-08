@@ -92,6 +92,10 @@ fn block_begin(node: Node<'_>) -> Option<Node<'_>> {
 
 fn block_method<'a>(source: &'a SourceFile, block: Node<'a>) -> Option<&'a [u8]> {
     let parent = block.parent()?;
+    // `->(x) { ... }` — brace lambda; RuboCop does not force do/end.
+    if parent.kind() == "lambda" {
+        return Some(b"lambda");
+    }
     if !matches!(parent.kind(), "call" | "command" | "command_call") {
         return None;
     }
@@ -109,17 +113,14 @@ fn ignored_arg_block(block: Node<'_>) -> bool {
 }
 
 fn enclosing_arg_call(block: Node<'_>) -> Option<Node<'_>> {
-    let mut cur = block.parent()?;
+    // Skip the call that owns this trailing block; look for an outer call whose
+    // unparenthesized args contain that call (RuboCop get_blocks / hash kwargs).
+    let owner = block
+        .parent()
+        .filter(|p| matches!(p.kind(), "call" | "command" | "command_call"))?;
+    let mut cur = owner.parent()?;
     loop {
         if matches!(cur.kind(), "call" | "command" | "command_call") {
-            // Direct block child of this call is the trailing block, not an arg block.
-            let mut w = cur.walk();
-            if cur
-                .named_children(&mut w)
-                .any(|c| c.id() == block.id() && matches!(c.kind(), "block" | "do_block"))
-            {
-                return None;
-            }
             return Some(cur);
         }
         cur = cur.parent()?;

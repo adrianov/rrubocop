@@ -7,3 +7,5 @@ else
 end
 
 num.nonzero? ? true : false
+
+no_image = promo&.include?('blank') ? true : false

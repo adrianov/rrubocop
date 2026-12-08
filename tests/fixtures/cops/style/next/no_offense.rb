@@ -6,3 +6,8 @@
     puts b
   end
 end
+arr.map do |values|
+  unless values.ok?
+    return Failure(message: 'x')
+  end
+end

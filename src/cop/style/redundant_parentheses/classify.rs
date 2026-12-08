@@ -21,9 +21,8 @@ fn simple_kind(kind: &str) -> Option<&'static str> {
         "true" | "false" | "nil" | "integer" | "float" | "complex" | "rational" | "string"
         | "heredoc_beginning" | "simple_symbol" | "hash_key_symbol" | "array" | "hash"
         | "regex" | "character" => Some("a literal"),
-        "self" | "if" | "unless" | "case" | "while" | "until" | "for" | "begin" => {
-            Some("a keyword")
-        }
+        // RuboCop only flags special keywords (`self`, `super`, …), not `(if …; end)`.
+        "self" => Some("a keyword"),
         "constant" | "scope_resolution" => Some("a constant"),
         "parenthesized_statements" | "unary" | "element_reference" => Some("a method call"),
         _ => None,
@@ -117,9 +116,18 @@ fn singular_parent(begin: Node<'_>) -> bool {
 }
 
 fn chained(begin: Node<'_>) -> bool {
-    begin.parent().is_some_and(|p| {
-        p.kind() == "call"
-            && p.child_by_field_name("receiver")
-                .is_some_and(|r| r.id() == begin.id())
+    begin.parent().is_some_and(|p| match p.kind() {
+        "call" => p
+            .child_by_field_name("receiver")
+            .is_some_and(|r| r.id() == begin.id()),
+        // `(a || {})[k]` — parens required as index receiver.
+        "element_reference" => p
+            .child_by_field_name("object")
+            .or_else(|| {
+                let mut cur = p.walk();
+                p.named_children(&mut cur).next()
+            })
+            .is_some_and(|r| r.id() == begin.id()),
+        _ => false,
     })
 }

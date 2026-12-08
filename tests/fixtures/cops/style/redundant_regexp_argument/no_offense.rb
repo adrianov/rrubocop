@@ -1,2 +1,6 @@
 'foo'.split('f')
 'foo'.split(/./)
+'foo'.gsub(/\s/, '')
+'foo'.gsub(/\d/, '')
+'foo'.gsub(/\w/, '')
+'foo'.gsub(/\b/, '')

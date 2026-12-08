@@ -149,6 +149,7 @@ const AS_EXTENSION_COPS: &[&str] = &[
     "Style/ArrayIntersect",
     "Style/CollectionQuerying",
     "Style/RedundantFilterChain",
+    "Style/SymbolProc",
 ];
 
 pub(crate) fn inject_active_support(cfg: &ResolvedConfig, name: &str, config: &mut CopConfig) {
