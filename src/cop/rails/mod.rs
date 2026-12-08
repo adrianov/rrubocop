@@ -1,6 +1,7 @@
 mod util;
 
 mod active_record_aliases;
+mod active_record_callbacks_order;
 mod active_record_override;
 mod active_support_aliases;
 mod application_controller;
@@ -72,6 +73,7 @@ use crate::cop::registry::CopRegistry;
 pub fn register_all(registry: &mut CopRegistry) {
     crate::register_cops!(registry;
         active_record_aliases::ActiveRecordAliases,
+        active_record_callbacks_order::ActiveRecordCallbacksOrder,
         active_record_override::ActiveRecordOverride,
         active_support_aliases::ActiveSupportAliases,
         application_controller::ApplicationController,
