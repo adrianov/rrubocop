@@ -15,3 +15,4 @@
 [].lazy.filter { |item| true }.first
 [].select { |item| true }&.first
 [].select { |item| true }&.last
+[].select { _1.foo }.first

@@ -125,6 +125,21 @@ pub fn for_each_descendant(node: Node<'_>, mut f: impl FnMut(Node<'_>)) {
     walk(node, &mut f);
 }
 
+/// True if `node` subtree uses numbered block params (`_1`, `_2`, …).
+pub fn has_numblock_param(source: &SourceFile, node: Node<'_>) -> bool {
+    let mut found = false;
+    for_each_descendant(node, |n| {
+        if found || n.kind() != "identifier" {
+            return;
+        }
+        let b = node_bytes(source, n);
+        if b.len() >= 2 && b[0] == b'_' && b[1..].iter().all(u8::is_ascii_digit) {
+            found = true;
+        }
+    });
+    found
+}
+
 /// Collect all `comment` nodes under `root`.
 pub fn collect_comments<'a>(root: Node<'a>) -> Vec<Node<'a>> {
     let mut out = Vec::new();

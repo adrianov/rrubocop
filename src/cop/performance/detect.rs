@@ -68,6 +68,10 @@ fn passes_block(x: Node<'_>) -> bool {
 
 /// `select` call is accepted (no offense) when it cannot be rewritten to `detect`.
 fn accepted(source: &SourceFile, x: Node<'_>) -> bool {
+    // RuboCop Performance/Detect does not handle numbered-parameter blocks.
+    if block_of(x).is_some_and(|b| crate::cop::shared::has_numblock_param(source, b)) {
+        return true;
+    }
     (empty_block(x) && !passes_block(x)) || call_receiver(x).is_some_and(|r| lazy(source, r))
 }
 
