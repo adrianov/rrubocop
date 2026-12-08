@@ -37,3 +37,7 @@ def other_receiver(&block)
   proc.call
   other.call
 end
+
+def safe(&block)
+  block&.call(payload)
+end

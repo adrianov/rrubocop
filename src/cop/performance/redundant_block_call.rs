@@ -2,7 +2,7 @@
 
 use tree_sitter::Node;
 
-use crate::cop::shared::{argument_nodes, call_method_name, call_receiver};
+use crate::cop::shared::{argument_nodes, call_method_name, call_receiver, call_safe_navigation};
 use crate::cop::shared::{named_kids, node_bytes, node_text};
 use crate::cop::{Cop, CopConfig};
 use crate::correction::Correction;
@@ -37,7 +37,9 @@ fn shadowed(source: &SourceFile, body: Node<'_>, name: &[u8]) -> bool {
 }
 
 fn is_blockcall(source: &SourceFile, node: Node<'_>, name: &[u8]) -> bool {
+    // RuboCop matches `send`, not `csend` (`block&.call`).
     node.kind() == "call"
+        && !call_safe_navigation(node)
         && call_method_name(source, node).is_none_or(|m| m == b"call")
         && call_receiver(node).is_some_and(|r| is_ident(source, r, name))
 }
