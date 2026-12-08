@@ -41,14 +41,11 @@ fn walk_own(source: &SourceFile, node: Node<'_>, found: &mut bool) {
     }
 }
 
-/// `_N` in this block's body only — nested blocks/lambdas are skipped.
+/// `_N` in this block's body only — nested blocks/lambdas are skipped by `walk_own`.
 fn own_body_has_num(source: &SourceFile, node: Node<'_>) -> bool {
     let mut found = false;
     let mut cur = node.walk();
     for child in node.children(&mut cur) {
-        if matches!(child.kind(), "block" | "do_block" | "lambda") {
-            continue;
-        }
         walk_own(source, child, &mut found);
     }
     found
