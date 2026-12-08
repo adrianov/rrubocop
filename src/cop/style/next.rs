@@ -162,5 +162,3 @@ mod tests {
     use super::*;
     crate::cop_fixture_tests!(Next, "cops/style/next");
 }
-
-
