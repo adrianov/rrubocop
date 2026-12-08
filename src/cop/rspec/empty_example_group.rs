@@ -4,7 +4,7 @@ use tree_sitter::Node;
 
 use crate::cop::rspec::helpers::{
     RSPEC_INCLUDE, bare_rspec_call, block_body, call_block, group_stmts, include_example_call,
-    inside_example, is_example, is_group, method_loc,
+    inside_example, is_example, is_example_group, is_group, method_loc,
 };
 use crate::cop::shared::{call_method_name, push_replace};
 use crate::cop::{Cop, CopConfig};
@@ -38,10 +38,22 @@ fn has_example(source: &SourceFile, name: &[u8], stmt: Node<'_>) -> bool {
 }
 
 fn examples_in_body(source: &SourceFile, body: Node<'_>) -> bool {
-    group_stmts(body).into_iter().any(|stmt| {
-        matches!(stmt.kind(), "call" | "command")
-            && call_name(source, stmt).is_some_and(|name| has_example(source, name, stmt))
-    })
+    group_stmts(body).into_iter().any(|stmt| stmt_has_example(source, stmt))
+}
+
+/// Recurse into `if`/`unless` so examples nested under conditionals count (RuboCop).
+fn stmt_has_example(source: &SourceFile, stmt: Node<'_>) -> bool {
+    match stmt.kind() {
+        "call" | "command" => {
+            call_name(source, stmt).is_some_and(|name| has_example(source, name, stmt))
+        }
+        "if" | "unless" | "elsif" | "else" | "then" | "begin" | "body_statement" => {
+            let mut cur = stmt.walk();
+            stmt.named_children(&mut cur)
+                .any(|c| stmt_has_example(source, c))
+        }
+        _ => false,
+    }
 }
 
 fn empty_group(source: &SourceFile, block: Node<'_>) -> bool {
@@ -101,7 +113,8 @@ impl Cop for EmptyExampleGroup {
         if call_block(call) != Some(node) {
             return;
         }
-        if !call_name(source, call).is_some_and(is_group) || inside_example(source, call) {
+        // RuboCop ExampleGroups only — not shared_context / shared_examples.
+        if !call_name(source, call).is_some_and(is_example_group) || inside_example(source, call) {
             return;
         }
         if !empty_group(source, node) {

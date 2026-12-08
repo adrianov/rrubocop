@@ -4,3 +4,9 @@ RSpec.describe Foo do
   end
   let(:foo) { double }
 end
+
+RSpec.describe Bar do
+  it 'keeps splat args' do
+    allow(store).to receive(:fetch) { |*_args, &block| block.call }
+  end
+end

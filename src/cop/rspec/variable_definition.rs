@@ -2,7 +2,9 @@
 
 use tree_sitter::Node;
 
-use crate::cop::rspec::helpers::{RSPEC_INCLUDE, bare_rspec_call, is_let_helper};
+use crate::cop::rspec::helpers::{
+    RSPEC_INCLUDE, bare_rspec_call, inside_spec_group, is_let_helper,
+};
 use crate::cop::shared::argument_nodes;
 use crate::cop::{Cop, CopConfig};
 use crate::diagnostic::Diagnostic;
@@ -20,19 +22,31 @@ impl Cop for VariableDefinition {
         &self, source: &SourceFile, node: Node<'_>, config: &CopConfig,
         diagnostics: &mut Vec<Diagnostic>, _corrections: Option<&mut Vec<crate::correction::Correction>>,
     ) {
-        let Some(method) = bare_rspec_call(source, node) else { return; };
-        if !is_let_helper(method) { return; }
-        let style = config.get_str("EnforcedStyle", "symbols");
-        let Some(first) = argument_nodes(node).into_iter().next() else { return; };
-        let bad = if style == "symbols" {
-            matches!(first.kind(), "string" | "raw_string")
-        } else {
-            matches!(first.kind(), "simple_symbol" | "symbol")
+        let Some(first) = bad_let_name(source, node, config) else {
+            return;
         };
-        if !bad { return; }
         let (line, col) = source.offset_to_line_col(first.start_byte());
         diagnostics.push(self.diagnostic(source, line, col, MSG.into()));
     }
+}
+
+fn bad_let_name<'a>(
+    source: &SourceFile,
+    node: Node<'a>,
+    config: &CopConfig,
+) -> Option<Node<'a>> {
+    let method = bare_rspec_call(source, node)?;
+    if !is_let_helper(method) || !inside_spec_group(source, node) {
+        return None;
+    }
+    let style = config.get_str("EnforcedStyle", "symbols");
+    let first = argument_nodes(node).into_iter().next()?;
+    let bad = if style == "symbols" {
+        matches!(first.kind(), "string" | "raw_string")
+    } else {
+        matches!(first.kind(), "simple_symbol" | "symbol")
+    };
+    bad.then_some(first)
 }
 
 #[cfg(test)]

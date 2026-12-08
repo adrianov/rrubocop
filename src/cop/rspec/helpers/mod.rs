@@ -171,18 +171,29 @@ pub fn inside_example(source: &SourceFile, node: Node<'_>) -> bool {
 }
 
 /// True when the line after `end_node` is blank or `end` (group closing).
+/// Comment lines (incl. `# rubocop:enable`) are skipped, matching RuboCop
+/// EmptyLineSeparation.
 pub fn has_blank_or_end_after(source: &SourceFile, end_node: Node<'_>) -> bool {
-    let end_line = source.offset_to_line_col(end_node.end_byte()).0;
-    let Some(next_start) = source.line_start(end_line + 1) else {
-        return true;
-    };
     let bytes = source.as_bytes();
-    let next = std::str::from_utf8(
-        &bytes[next_start..source.line_start(end_line + 2).unwrap_or(bytes.len())],
-    )
-    .unwrap_or("")
-    .trim();
-    next.is_empty() || next == "end"
+    let mut line = source.offset_to_line_col(end_node.end_byte()).0 + 1;
+    loop {
+        let Some(start) = source.line_start(line) else {
+            return true;
+        };
+        let next = std::str::from_utf8(
+            &bytes[start..source.line_start(line + 1).unwrap_or(bytes.len())],
+        )
+        .unwrap_or("")
+        .trim();
+        if next.is_empty() || next == "end" {
+            return true;
+        }
+        if next.starts_with('#') {
+            line += 1;
+            continue;
+        }
+        return false;
+    }
 }
 
 fn last_named_non_comment(parent: Node<'_>) -> Option<Node<'_>> {
@@ -281,6 +292,13 @@ fn unquote(b: &[u8]) -> &[u8] {
         .unwrap_or(inner)
 }
 
+fn delimited_sym_name<'a>(source: &'a SourceFile, node: Node<'_>) -> Option<&'a [u8]> {
+    let mut cur = node.walk();
+    node.named_children(&mut cur)
+        .find(|c| c.kind() == "string_content")
+        .map(|c| node_bytes(source, c))
+}
+
 /// First symbol / string arg of a call (let(:name), subject(:name), …).
 pub fn first_sym_arg<'a>(source: &'a SourceFile, node: Node<'_>) -> Option<&'a [u8]> {
     let first = crate::cop::shared::argument_nodes(node)
@@ -289,8 +307,10 @@ pub fn first_sym_arg<'a>(source: &'a SourceFile, node: Node<'_>) -> Option<&'a [
     match first.kind() {
         "simple_symbol" | "symbol" => {
             let b = node_bytes(source, first);
-            Some(b.strip_prefix(b":").unwrap_or(b))
+            Some(unquote(b.strip_prefix(b":").unwrap_or(b)))
         }
+        // `:'Dixy-Api-Token'` — quoted symbol; inner text is the name.
+        "delimited_symbol" => delimited_sym_name(source, first),
         "string" => Some(unquote(node_bytes(source, first))),
         _ => None,
     }

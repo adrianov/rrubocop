@@ -2,7 +2,9 @@
 
 use tree_sitter::Node;
 
-use crate::cop::rspec::helpers::{RSPEC_INCLUDE, bare_rspec_call, first_sym_arg, is_let_helper};
+use crate::cop::rspec::helpers::{
+    RSPEC_INCLUDE, bare_rspec_call, first_sym_arg, inside_spec_group, is_let_helper,
+};
 use crate::cop::{Cop, CopConfig};
 use crate::diagnostic::Diagnostic;
 use crate::parse::source::SourceFile;
@@ -29,7 +31,9 @@ impl Cop for VariableName {
         diagnostics: &mut Vec<Diagnostic>, _corrections: Option<&mut Vec<crate::correction::Correction>>,
     ) {
         let Some(method) = bare_rspec_call(source, node) else { return; };
-        if !is_let_helper(method) { return; }
+        if !is_let_helper(method) || !inside_spec_group(source, node) {
+            return;
+        }
         let Some(name) = first_sym_arg(source, node) else { return; };
         if is_snake(name) { return; }
         // approximate column on the name arg

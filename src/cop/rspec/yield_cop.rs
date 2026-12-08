@@ -63,14 +63,19 @@ fn block_param_from_child(source: &SourceFile, child: Node<'_>) -> Option<Vec<u8
 }
 
 fn block_param_name(source: &SourceFile, block: Node<'_>) -> Option<Vec<u8>> {
+    // RuboCop: `(args (blockarg $_))` — only a sole `&block` param, not `|*a, &b|`.
     let params = block.child_by_field_name("parameters")?;
-    let mut cur = params.walk();
-    for child in params.named_children(&mut cur) {
-        if let Some(name) = block_param_from_child(source, child) {
-            return Some(name);
-        }
+    let kids: Vec<_> = {
+        let mut cur = params.walk();
+        params
+            .named_children(&mut cur)
+            .filter(|c| c.kind() != ",")
+            .collect()
+    };
+    if kids.len() != 1 {
+        return None;
     }
-    None
+    block_param_from_child(source, kids[0])
 }
 
 fn yields_via_call(source: &SourceFile, body: Node<'_>, param: &[u8]) -> bool {

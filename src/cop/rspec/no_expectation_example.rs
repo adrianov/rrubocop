@@ -21,23 +21,42 @@ fn is_expected_runner(source: &SourceFile, n: Node<'_>) -> bool {
         })
 }
 
+fn expectation_name(name: &[u8]) -> bool {
+    is_expectation(name)
+        || matches!(name, b"should" | b"should_not")
+        || std::str::from_utf8(name).is_ok_and(|s| s.starts_with("expect_") || s.starts_with("assert_"))
+}
+
 fn bare_expectation(source: &SourceFile, n: Node<'_>) -> bool {
-    call_receiver(n).is_none()
-        && call_method_name(source, n).is_some_and(|m| {
-            is_expectation(m)
-                || matches!(m, b"should" | b"should_not")
-                || std::str::from_utf8(m).unwrap_or("").starts_with("expect_")
-                || std::str::from_utf8(m).unwrap_or("").starts_with("assert_")
-        })
+    call_receiver(n).is_none() && call_method_name(source, n).is_some_and(expectation_name)
+}
+
+fn bare_ident_expectation(source: &SourceFile, n: Node<'_>) -> bool {
+    // Bare `expect_replacement` is an identifier in tree-sitter (RuboCop `send`).
+    if n.kind() != "identifier" {
+        return false;
+    }
+    if n.parent()
+        .is_some_and(|p| matches!(p.kind(), "call" | "command" | "command_call"))
+    {
+        return false;
+    }
+    expectation_name(node_bytes(source, n))
 }
 
 fn has_expectation(source: &SourceFile, body: Node<'_>) -> bool {
     let mut found = false;
     for_each_descendant(body, |n| {
-        if found || !matches!(n.kind(), "call" | "command") {
+        if found {
             return;
         }
-        if bare_expectation(source, n) || is_expected_runner(source, n) {
+        if matches!(n.kind(), "call" | "command") {
+            if bare_expectation(source, n) || is_expected_runner(source, n) {
+                found = true;
+            }
+            return;
+        }
+        if bare_ident_expectation(source, n) {
             found = true;
         }
     });
