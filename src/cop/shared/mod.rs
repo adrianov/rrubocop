@@ -3,9 +3,11 @@
 mod bare_args;
 mod block_pass;
 mod node_util;
+mod numblock;
 
 pub use bare_args::replace_arg;
 pub use block_pass::{EXCLUDED_BLOCK_PARENTS, METHOD_STOPS, NESTED_SCOPES, Passes, ScanOpts, scan};
+pub use numblock::has_numblock_param;
 
 pub use node_util::{
     child_kind, end_keyword, last_child_kind, line_blank, line_indent, named_kids, node_bytes,
@@ -123,21 +125,6 @@ pub fn for_each_descendant(node: Node<'_>, mut f: impl FnMut(Node<'_>)) {
         }
     }
     walk(node, &mut f);
-}
-
-/// True if `node` subtree uses numbered block params (`_1`, `_2`, …).
-pub fn has_numblock_param(source: &SourceFile, node: Node<'_>) -> bool {
-    let mut found = false;
-    for_each_descendant(node, |n| {
-        if found || n.kind() != "identifier" {
-            return;
-        }
-        let b = node_bytes(source, n);
-        if b.len() >= 2 && b[0] == b'_' && b[1..].iter().all(u8::is_ascii_digit) {
-            found = true;
-        }
-    });
-    found
 }
 
 /// Collect all `comment` nodes under `root`.

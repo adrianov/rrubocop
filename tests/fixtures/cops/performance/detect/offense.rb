@@ -33,3 +33,7 @@ select { |item| true }.first
 
 []&.select { |item| true }.first
     ^^^^^^ Performance/Detect: Use `find` instead of `select.first`.
+
+# Outer named params; nested `_1` must not suppress Detect.
+[].select { |item| item.map { _1.foo } }.first
+   ^^^^^^ Performance/Detect: Use `find` instead of `select.first`.
