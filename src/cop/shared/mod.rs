@@ -104,15 +104,24 @@ pub fn is_const_assign(node: Node<'_>) -> bool {
 }
 
 /// Direct named children (field `arguments` or positional).
+/// Comments inside the argument list are not arguments (e.g. `raw( # note\n  x )`).
 pub fn argument_nodes<'a>(node: Node<'a>) -> Vec<Node<'a>> {
     if let Some(args) = node.child_by_field_name("arguments") {
         let mut cur = args.walk();
         return args
             .named_children(&mut cur)
-            .filter(|n| n.kind() != ",")
+            .filter(|n| !matches!(n.kind(), "," | "comment"))
             .collect();
     }
     Vec::new()
+}
+
+/// True when the call uses `&.` (RuboCop `csend`, not matched by `send` patterns).
+pub fn call_safe_navigation(node: Node<'_>) -> bool {
+    call_receiver(node).is_some() && {
+        let mut cur = node.walk();
+        node.children(&mut cur).any(|c| !c.is_named() && c.kind() == "&.")
+    }
 }
 
 /// Walk all descendants, invoking `f` on each.

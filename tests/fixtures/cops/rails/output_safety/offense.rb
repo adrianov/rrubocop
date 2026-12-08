@@ -6,3 +6,7 @@ raw(user_content)
 
 out.safe_concat(user_content)
     ^^^^^^^^^^^^ Rails/OutputSafety: Tagging a string as html safe may be a security risk.
+raw( # comment
+^^^ Rails/OutputSafety: Tagging a string as html safe may be a security risk.
+  "X#{br}"
+)
