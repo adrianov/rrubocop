@@ -26,7 +26,7 @@ fn alias_args(node: Node<'_>) -> Option<(Node<'_>, Node<'_>)> {
         .named_children(&mut cur)
         .filter(|n| n.kind() != "alias")
         .collect();
-    (named.len() == 2).then_some((named[0], named[1]))
+    (named.len() == 2).then(|| (named[0], named[1]))
 }
 
 fn is_symbol(node: Node<'_>) -> bool {

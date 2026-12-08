@@ -43,7 +43,7 @@ fn block_pair<'a>(source: &'a SourceFile, block: Node<'_>) -> Option<(&'a [u8], 
     let params = block.child_by_field_name("parameters")?;
     let mut cur = params.walk();
     let ids: Vec<_> = params.named_children(&mut cur).filter(|c| c.kind() == "identifier").map(|c| node_bytes(source, c)).collect();
-    (ids.len() == 2).then_some((ids[0], ids[1]))
+    (ids.len() == 2).then(|| (ids[0], ids[1]))
 }
 
 fn last_stmt(body: Node<'_>) -> Option<Node<'_>> {

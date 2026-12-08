@@ -132,7 +132,7 @@ fn sole_call(body: Node<'_>) -> Option<Node<'_>> {
         _ => {
             let kids = named_kids(body);
             (kids.len() == 1 && matches!(kids[0].kind(), "call" | "command" | "command_call"))
-                .then_some(kids[0])
+                .then(|| kids[0])
         }
     }
 }

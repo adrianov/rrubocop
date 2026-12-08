@@ -68,7 +68,7 @@ fn sole_body_expr(method: Node<'_>) -> Option<Node<'_>> {
     } else {
         vec![body]
     };
-    (stmts.len() == 1).then_some(stmts[0])
+    (stmts.len() == 1).then(|| stmts[0])
 }
 
 fn element_ref_key(source: &SourceFile, expr: Node<'_>) -> Option<String> {
