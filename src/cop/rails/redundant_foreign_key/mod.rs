@@ -57,7 +57,18 @@ fn default_fk_pair<'a>(
     (fk == default).then(|| (fk_pair, remove_range(source, fk_pair)))
 }
 
+fn has_scope_lambda(node: Node<'_>) -> bool {
+    crate::cop::shared::argument_nodes(node)
+        .iter()
+        .any(|a| matches!(a.kind(), "lambda" | "block" | "do_block"))
+}
+
 fn offense(source: &SourceFile, node: Node<'_>) -> Option<Hit> {
+    // RuboCop's node pattern only matches `assoc :name, foreign_key: ...` (hash as
+    // second arg). A scope lambda between name and options is not flagged.
+    if has_scope_lambda(node) {
+        return None;
+    }
     let method = association_method(source, node)?;
     let (fk_pair, (start, end)) = default_fk_pair(source, node, method)?;
     Some(Hit::node(fk_pair, MSG.to_string()).edit(start, end, ""))

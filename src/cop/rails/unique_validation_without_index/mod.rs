@@ -1,6 +1,8 @@
 //! Rails/UniqueValidationWithoutIndex — uniqueness validations need a unique DB index.
 
 mod columns;
+mod expression;
+mod relation;
 mod schema;
 
 use std::path::Path;
@@ -14,8 +16,8 @@ use crate::correction::Correction;
 use crate::diagnostic::Diagnostic;
 use crate::parse::source::SourceFile;
 
-use columns::{column_names, table_name_from_class, uniqueness_part};
-use schema::{find_schema, unique_indices};
+use columns::{column_names, has_condition, table_name_from_class, uniqueness_part};
+use schema::{expression_covers, find_schema, unique_indices};
 
 pub struct UniqueValidationWithoutIndex;
 
@@ -23,6 +25,11 @@ const MSG: &str = "Uniqueness validation should have a unique index on the datab
 
 fn validates_call(source: &SourceFile, node: Node<'_>) -> bool {
     call_method_name(source, node) == Some(b"validates") && call_receiver(node).is_none()
+}
+
+fn schema_has_table(schema: &str, table: &str) -> bool {
+    schema.contains(&format!("create_table \"{table}\""))
+        || schema.contains(&format!("create_table '{table}'"))
 }
 
 fn missing_index(source: &SourceFile, node: Node<'_>, uniq: Node<'_>) -> bool {
@@ -35,10 +42,17 @@ fn missing_index(source: &SourceFile, node: Node<'_>, uniq: Node<'_>) -> bool {
     let Some(table) = table_name_from_class(source, node) else {
         return false;
     };
+    // RuboCop skips when the inferred table is absent from schema.rb.
+    if !schema_has_table(&schema, &table) {
+        return false;
+    }
     let Some(cols) = column_names(source, node, uniq) else {
         return false;
     };
-    !unique_indices(&schema, &table).iter().any(|idx| idx == &cols)
+    if unique_indices(&schema, &table).iter().any(|idx| idx == &cols) {
+        return false;
+    }
+    !expression_covers(&schema, &table, &cols)
 }
 
 fn offense(source: &SourceFile, node: Node<'_>) -> Option<Hit> {
@@ -46,7 +60,7 @@ fn offense(source: &SourceFile, node: Node<'_>) -> Option<Hit> {
         return None;
     }
     let uniq = uniqueness_part(source, node)?;
-    if matches!(uniq.kind(), "false" | "nil") {
+    if matches!(uniq.kind(), "false" | "nil") || has_condition(source, node, uniq) {
         return None;
     }
     missing_index(source, node, uniq).then(|| Hit::node(node, MSG.to_string()))

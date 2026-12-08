@@ -16,7 +16,12 @@ pub(super) fn str_content(source: &SourceFile, node: Node<'_>) -> Option<String>
         return None;
     }
     let mut cur = node.walk();
-    node.named_children(&mut cur)
+    let kids: Vec<_> = node.named_children(&mut cur).collect();
+    // RuboCop only rewrites plain `str` args — not interpolated `dstr`.
+    if kids.iter().any(|n| n.kind() == "interpolation") {
+        return None;
+    }
+    kids.into_iter()
         .find(|n| n.kind() == "string_content")
         .map(|c| node_text(source, c))
 }

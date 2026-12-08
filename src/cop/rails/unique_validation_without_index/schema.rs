@@ -3,6 +3,8 @@
 use std::collections::HashSet;
 use std::path::{Path, PathBuf};
 
+use super::expression::cols_from_expression;
+
 fn walk_schema_candidates(start: &Path) -> Option<PathBuf> {
     let mut cur = PathBuf::from(".");
     for comp in Path::new(start).components() {
@@ -96,6 +98,7 @@ fn cols_from_add_index(line: &str) -> Option<HashSet<String>> {
 
 pub(super) fn parse_index_columns(line: &str) -> Option<HashSet<String>> {
     cols_from_bracket(line)
+        .or_else(|| cols_from_expression(line))
         .or_else(|| cols_from_t_index(line))
         .or_else(|| cols_from_add_index(line))
 }
@@ -113,8 +116,11 @@ fn add_index_for(trimmed: &str, table: &str) -> bool {
         || trimmed.contains(&format!("add_index '{table}'"))
 }
 
-pub(super) fn unique_indices(schema: &str, table: &str) -> Vec<HashSet<String>> {
-    let mut out = Vec::new();
+fn scan_unique_lines<'a>(
+    schema: &'a str,
+    table: &str,
+    mut visit: impl FnMut(&'a str) -> bool,
+) {
     let mut in_table = false;
     for line in schema.lines() {
         let trimmed = line.trim();
@@ -126,14 +132,34 @@ pub(super) fn unique_indices(schema: &str, table: &str) -> Vec<HashSet<String>> 
             in_table = false;
             continue;
         }
-        if !is_unique_line(trimmed) {
-            continue;
-        }
-        if in_table || add_index_for(trimmed, table) {
-            if let Some(cols) = parse_index_columns(trimmed) {
-                out.push(cols);
-            }
+        if is_unique_line(trimmed) && (in_table || add_index_for(trimmed, table)) && visit(trimmed)
+        {
+            return;
         }
     }
+}
+
+pub(super) fn unique_indices(schema: &str, table: &str) -> Vec<HashSet<String>> {
+    let mut out = Vec::new();
+    scan_unique_lines(schema, table, |trimmed| {
+        if let Some(cols) = parse_index_columns(trimmed) {
+            out.push(cols);
+        }
+        false
+    });
     out
+}
+
+/// RuboCop expression indexes: every uniqueness column must appear in the expr.
+pub(super) fn expression_covers(schema: &str, table: &str, cols: &HashSet<String>) -> bool {
+    let mut covered = false;
+    scan_unique_lines(schema, table, |trimmed| {
+        if cols_from_expression(trimmed).is_some_and(|expr| cols.iter().all(|c| expr.contains(c)))
+        {
+            covered = true;
+            return true;
+        }
+        false
+    });
+    covered
 }

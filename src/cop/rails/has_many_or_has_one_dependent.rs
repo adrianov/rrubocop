@@ -64,12 +64,46 @@ fn skipped(source: &SourceFile, node: Node<'_>) -> bool {
         || in_with_options_dependent(source, node)
 }
 
+fn method_name<'a>(source: &'a SourceFile, node: Node<'_>) -> Option<&'a [u8]> {
+    node.child_by_field_name("name")
+        .map(|n| crate::cop::shared::node_bytes(source, n))
+}
+
+fn returns_true(node: Node<'_>) -> bool {
+    node.child_by_field_name("body")
+        .or_else(|| node.child_by_field_name("value"))
+        .is_some_and(|b| {
+            b.kind() == "true" || named_kids(b).iter().any(|c| c.kind() == "true")
+        })
+}
+
+/// RuboCop skips associations on models that define `readonly?` → `true`.
+fn readonly_model(source: &SourceFile, node: Node<'_>) -> bool {
+    let mut p = node.parent();
+    while let Some(n) = p {
+        if n.kind() == "class" {
+            let mut found = false;
+            crate::cop::shared::for_each_descendant(n, |d| {
+                if found || !matches!(d.kind(), "method" | "singleton_method") {
+                    return;
+                }
+                if method_name(source, d) == Some(b"readonly?") && returns_true(d) {
+                    found = true;
+                }
+            });
+            return found;
+        }
+        p = n.parent();
+    }
+    false
+}
+
 fn offense(source: &SourceFile, node: Node<'_>) -> Option<Hit> {
     let method = call_method_name(source, node)?;
     if !matches!(method, b"has_many" | b"has_one") || call_receiver(node).is_some() {
         return None;
     }
-    if skipped(source, node) {
+    if skipped(source, node) || readonly_model(source, node) {
         return None;
     }
     Some(Hit::node(node, MSG.to_string()))

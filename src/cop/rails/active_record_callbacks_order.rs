@@ -37,8 +37,19 @@ fn callback_index(name: &[u8]) -> Option<usize> {
     CALLBACKS.iter().position(|c| *c == name)
 }
 
+fn has_trailing_block(node: Node<'_>) -> bool {
+    let mut cur = node.walk();
+    node.children(&mut cur)
+        .any(|c| matches!(c.kind(), "block" | "do_block"))
+}
+
 fn is_callback<'a>(source: &'a SourceFile, node: Node<'_>) -> Option<&'a [u8]> {
     if !matches!(node.kind(), "call" | "command" | "command_call") {
+        return None;
+    }
+    // RuboCop only counts bare `send` children of the class body — block
+    // forms (`before_validation { ... }`) appear as `block` nodes and are skipped.
+    if has_trailing_block(node) {
         return None;
     }
     let name = call_method_name(source, node)?;
