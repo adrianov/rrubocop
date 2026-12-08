@@ -11,3 +11,12 @@ else
   some_other_method
   bar = 2
 end
+
+# if/elsif without else is not ConditionalAssignment
+base = start
+if kind == 'a'
+  base = base.where(x: 1)
+elsif kind == 'b'
+  base = base.where(x: 2)
+end
+base.done

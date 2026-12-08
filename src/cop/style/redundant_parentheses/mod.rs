@@ -29,7 +29,7 @@ impl Cop for RedundantParentheses {
         diagnostics: &mut Vec<Diagnostic>,
         _corrections: Option<&mut Vec<crate::correction::Correction>>,
     ) {
-        let Some(msg) = offense_message(node) else {
+        let Some(msg) = offense_message(source, node) else {
             return;
         };
         let (line, col) = source.offset_to_line_col(node.start_byte());
@@ -42,9 +42,9 @@ impl Cop for RedundantParentheses {
     }
 }
 
-fn offense_message(node: Node<'_>) -> Option<&'static str> {
+fn offense_message(source: &SourceFile, node: Node<'_>) -> Option<&'static str> {
     let kids = crate::cop::shared::named_kids(node);
-    if kids.len() != 1 || ignore::syntax(node) {
+    if kids.len() != 1 || ignore::syntax(source, node) {
         return None;
     }
     classify::message(node, kids[0])

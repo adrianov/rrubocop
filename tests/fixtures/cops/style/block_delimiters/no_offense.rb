@@ -7,3 +7,7 @@ end
 foo = lambda do |x|
   x
 end
+
+expect { run }.to change {
+  Foo.count
+}.from(0)

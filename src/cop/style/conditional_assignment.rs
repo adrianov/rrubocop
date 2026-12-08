@@ -44,6 +44,10 @@ impl Cop for ConditionalAssignment {
 }
 
 fn matches_assign_to_condition(source: &SourceFile, node: Node<'_>, config: &CopConfig) -> bool {
+    // RuboCop only flags when a final `else` is present (elsif alone is not enough).
+    if !has_else_branch(node) {
+        return false;
+    }
     let branches = branch_bodies(node);
     if branches.len() < 2 {
         return false;
@@ -52,6 +56,18 @@ fn matches_assign_to_condition(source: &SourceFile, node: Node<'_>, config: &Cop
         return false;
     }
     matching_assign_tails(source, &branches)
+}
+
+fn has_else_branch(node: Node<'_>) -> bool {
+    let mut cur = Some(node);
+    while let Some(n) = cur {
+        if let Some(elsif) = child_kind(n, "elsif") {
+            cur = Some(elsif);
+            continue;
+        }
+        return child_kind(n, "else").is_some();
+    }
+    false
 }
 
 fn skip_multiline(config: &CopConfig, branches: &[Node<'_>]) -> bool {

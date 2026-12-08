@@ -46,6 +46,8 @@ fn redundant_char(source: &SourceFile, node: Node<'_>) -> Option<char> {
     if bytes.len() < 2 || bytes[0] != b'\\' {
         return None;
     }
+    // Regex / symbol escapes are not string literals.
+    string_root(node)?;
     let escaped = bytes[1] as char;
     if allowed_escape(source, node, bytes) {
         return None;

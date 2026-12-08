@@ -3,6 +3,10 @@
 use tree_sitter::Node;
 
 pub(super) fn message(begin: Node<'_>, inner: Node<'_>) -> Option<&'static str> {
+    // `(+str).foo` / `(@x || {}).foo` — parens required as call receiver.
+    if chained(begin) && matches!(inner.kind(), "unary" | "binary" | "or" | "and") {
+        return None;
+    }
     simple_kind(inner.kind())
         .or_else(|| assignment_msg(begin, inner))
         .or_else(|| binary_msg(begin, inner))
@@ -69,6 +73,7 @@ fn is_logical(node: Node<'_>) -> bool {
 }
 
 fn logical_msg(begin: Node<'_>) -> Option<&'static str> {
+    // Chained receivers (`(@x || {}).m`) are filtered in `message`.
     let parent = begin.parent()?;
     if matches!(
         parent.kind(),

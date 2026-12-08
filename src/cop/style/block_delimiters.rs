@@ -42,8 +42,20 @@ impl Cop for BlockDelimiters {
     }
 }
 
+/// RuboCop does not flag multi-line `{...}` when the block result is chained
+/// (e.g. `change { ... }.from(nil)`), because `do`/`end` would break the chain.
+fn block_chained(block: Node<'_>) -> bool {
+    let Some(call) = block.parent().filter(|p| matches!(p.kind(), "call" | "command")) else {
+        return false;
+    };
+    call.parent().is_some_and(|p| {
+        matches!(p.kind(), "call" | "command" | "command_call")
+            && crate::cop::shared::call_receiver(p).is_some_and(|r| r.id() == call.id())
+    })
+}
+
 fn offense_msg(source: &SourceFile, node: Node<'_>, config: &CopConfig) -> Option<String> {
-    if ignored_arg_block(node) {
+    if ignored_arg_block(node) || block_chained(node) {
         return None;
     }
     let method = block_method(source, node);

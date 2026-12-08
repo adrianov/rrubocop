@@ -2,13 +2,24 @@
 
 use tree_sitter::Node;
 
-use crate::cop::shared::named_kids;
+use crate::cop::shared::{named_kids, node_bytes};
+use crate::parse::source::SourceFile;
 
-pub(super) fn syntax(node: Node<'_>) -> bool {
+pub(super) fn syntax(source: &SourceFile, node: Node<'_>) -> bool {
     let Some(parent) = node.parent() else {
         return false;
     };
-    matches!(parent.kind(), "while_modifier" | "until_modifier") || bare_call_arg(node)
+    matches!(parent.kind(), "while_modifier" | "until_modifier")
+        || defined_arg(source, parent)
+        || bare_call_arg(node)
+}
+
+/// `defined?(Const)` — parens are part of the unary form, not redundant.
+fn defined_arg(source: &SourceFile, parent: Node<'_>) -> bool {
+    parent.kind() == "unary"
+        && parent
+            .child_by_field_name("operator")
+            .is_some_and(|op| node_bytes(source, op) == b"defined?")
 }
 
 fn bare_call_arg(begin: Node<'_>) -> bool {
