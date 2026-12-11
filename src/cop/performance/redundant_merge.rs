@@ -45,9 +45,18 @@ fn has_rocket(pair: Node<'_>) -> bool {
 }
 
 fn assignment(source: &SourceFile, recv: Node<'_>, pair: Node<'_>) -> Option<String> {
-    let (key, value) = (pair.child_by_field_name("key")?, pair.child_by_field_name("value")?);
-    let key = if has_rocket(pair) { node_text(source, key) } else { format!(":{}", node_text(source, key)) };
-    Some(format!("{}[{key}] = {}", node_text(source, recv), node_text(source, value)))
+    let key_node = pair.child_by_field_name("key")?;
+    // Ruby 3.1 shorthand `lat:` has no value child; the value is the key name.
+    let value = match pair.child_by_field_name("value") {
+        Some(v) => node_text(source, v),
+        None => node_text(source, key_node),
+    };
+    let key = if has_rocket(pair) {
+        node_text(source, key_node)
+    } else {
+        format!(":{}", node_text(source, key_node))
+    };
+    Some(format!("{}[{key}] = {}", node_text(source, recv), value))
 }
 
 /// One `recv[key] = value` line per pair, when the `merge!` is redundant.
@@ -101,4 +110,26 @@ impl Cop for RedundantMerge {
 mod tests {
     use super::*;
     crate::cop_fixture_tests!(RedundantMerge, "cops/performance/redundant_merge");
+
+    fn corrected(src: &str) -> Vec<u8> {
+        let source = SourceFile::from_bytes("t.rb", src.into());
+        let tree = crate::parse::parse_ruby(&source).expect("parse");
+        let mut corrections = Vec::new();
+        crate::cop::walker::BatchedWalker::new(vec![&RedundantMerge], vec![&CopConfig::default()])
+            .walk(&source, tree.root_node(), &mut Vec::new(), Some(&mut corrections));
+        crate::correction::CorrectionSet::from_vec(corrections).apply(source.as_bytes())
+    }
+
+    #[test]
+    fn autocorrect_shorthand_kwargs() {
+        assert_eq!(corrected("hash.merge!(a:)\n"), b"hash[:a] = a\n");
+        assert_eq!(
+            corrected("@hash.merge!(a:, b:)\n"),
+            b"@hash[:a] = a\n@hash[:b] = b\n"
+        );
+        assert_eq!(
+            corrected("@request_params.merge!(lat:, lon:) if lat.present? && lon.present?\n"),
+            b"if lat.present? && lon.present?\n  @request_params[:lat] = lat\n  @request_params[:lon] = lon\nend\n"
+        );
+    }
 }

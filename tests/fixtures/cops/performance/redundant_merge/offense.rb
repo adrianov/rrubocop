@@ -24,3 +24,7 @@ def update(hash)
   ^^^^^^^^^^^^^^^^^ Performance/RedundantMerge: Use `hash[:a] = 1` instead of `hash.merge!(a: 1)`.
   hash
 end
+hash.merge!(a:, b:)
+^^^^^^^^^^^^^^^^^^^ Performance/RedundantMerge: Use `hash[:a] = a; hash[:b] = b` instead of `hash.merge!(a:, b:)`.
+@request_params.merge!(lat:, lon:) if lat.present? && lon.present?
+^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^ Performance/RedundantMerge: Use `@request_params[:lat] = lat; @request_params[:lon] = lon` instead of `@request_params.merge!(lat:, lon:)`.
