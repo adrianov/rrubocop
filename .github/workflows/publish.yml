@@ -198,8 +198,14 @@ jobs:
       - name: Install mcp-publisher
         run: |
           set -euo pipefail
-          curl -fsSL "https://github.com/modelcontextprotocol/registry/releases/latest/download/mcp-publisher_$(uname -s | tr '[:upper:]' '[:lower:]')_$(uname -m | sed 's/x86_64/amd64/;s/aarch64/arm64/').tar.gz" \
-            | tar xz mcp-publisher
+          os=$(uname -s | tr '[:upper:]' '[:lower:]')
+          arch=$(uname -m | sed 's/x86_64/amd64/;s/aarch64/arm64/')
+          asset="mcp-publisher_${os}_${arch}.tar.gz"
+          base="https://github.com/modelcontextprotocol/registry/releases"
+          # /latest can point at a tag with empty assets; fall back to a known good release.
+          url="$base/latest/download/$asset"
+          curl -fsSLI "$url" >/dev/null 2>&1 || url="$base/download/v1.8.24/$asset"
+          curl -fsSL "$url" | tar xz mcp-publisher
       - name: Sync server.json version from tag
         run: |
           set -euo pipefail
