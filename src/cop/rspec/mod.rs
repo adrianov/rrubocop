@@ -43,6 +43,7 @@ mod identical_equality_assertion;
 mod implicit_block_expectation;
 mod implicit_expect;
 mod implicit_subject;
+mod include_examples;
 mod indexed_let;
 mod instance_spy;
 mod instance_variable;
@@ -153,6 +154,7 @@ pub fn register_all(registry: &mut CopRegistry) {
         implicit_block_expectation::ImplicitBlockExpectation,
         implicit_expect::ImplicitExpect,
         implicit_subject::ImplicitSubject,
+        include_examples::IncludeExamples,
         indexed_let::IndexedLet,
         instance_spy::InstanceSpy,
         instance_variable::InstanceVariable,

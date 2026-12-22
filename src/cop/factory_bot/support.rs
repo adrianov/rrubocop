@@ -1,12 +1,73 @@
-//! Helpers shared by the FactoryBot cops: RuboCop-style call arguments and reporting.
+//! Helpers shared by the FactoryBot cops: DSL names, RuboCop-style arguments, reporting.
 
 use tree_sitter::Node;
 
 use crate::cop::Cop;
-use crate::cop::shared::{call_receiver, named_kids, node_bytes, push_replace};
+use crate::cop::shared::{call_method_name, call_receiver, named_kids, node_bytes, push_replace};
 use crate::correction::Correction;
 use crate::diagnostic::Diagnostic;
 use crate::parse::source::SourceFile;
+
+pub(super) const METHODS: &[&[u8]] = &[
+    b"attributes_for",
+    b"attributes_for_list",
+    b"attributes_for_pair",
+    b"build",
+    b"build_list",
+    b"build_pair",
+    b"build_stubbed",
+    b"build_stubbed_list",
+    b"build_stubbed_pair",
+    b"create",
+    b"create_list",
+    b"create_pair",
+    b"generate",
+    b"generate_list",
+    b"null",
+    b"null_list",
+    b"null_pair",
+];
+
+pub(super) const SPEC_INCLUDE: &[&str] = &[
+    "**/*_spec.rb",
+    "**/spec/**/*",
+    "**/test/**/*",
+    "**/features/support/factories/**/*.rb",
+];
+
+pub(super) const FACTORY_INCLUDE: &[&str] = &[
+    "**/spec/factories.rb",
+    "**/spec/factories/**/*.rb",
+    "**/test/factories.rb",
+    "**/test/factories/**/*.rb",
+    "**/features/support/factories/**/*.rb",
+];
+
+pub(super) fn is_method(name: &[u8]) -> bool {
+    METHODS.iter().any(|&m| m == name)
+}
+
+pub(super) fn factory_bot_const(source: &SourceFile, node: Node<'_>) -> bool {
+    let n = if node.kind() == "scope_resolution" {
+        node.child_by_field_name("name").unwrap_or(node)
+    } else {
+        node
+    };
+    n.kind() == "constant" && matches!(node_bytes(source, n), b"FactoryBot" | b"FactoryGirl")
+}
+
+pub(super) fn factory_call(source: &SourceFile, node: Node<'_>) -> bool {
+    let Some(name) = call_method_name(source, node) else {
+        return false;
+    };
+    if !is_method(name) {
+        return false;
+    }
+    match call_receiver(node) {
+        None => true,
+        Some(recv) => factory_bot_const(source, recv),
+    }
+}
 
 /// One call argument as RuboCop sees it: a node, or the run of braceless
 /// `key: value` / `**splat` nodes that RuboCop merges into a single hash.
