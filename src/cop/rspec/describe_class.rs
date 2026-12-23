@@ -9,7 +9,7 @@ use crate::cop::rspec::metadata_args::{self, pair_key_bytes};
 use crate::cop::shared::{argument_nodes, node_bytes};
 use crate::cop::{Cop, CopConfig};
 use crate::diagnostic::Diagnostic;
-use crate::parse::source::SourceFile;
+use crate::parse::source::{SourceFile, utf8_byte_index_to_column};
 
 pub struct DescribeClass;
 const MSG: &str = "The first argument to describe should be the class or module being tested.";
@@ -105,7 +105,12 @@ impl Cop for DescribeClass {
             return;
         };
         let (line, col) = source.offset_to_line_col(first.start_byte());
-        diagnostics.push(self.diagnostic(source, line, col, MSG.into()));
+        let mut diag = self.diagnostic(source, line, col, MSG.into());
+        diag.highlight_length = utf8_byte_index_to_column(
+            &source.as_bytes()[first.start_byte()..first.end_byte()],
+        )
+        .max(1);
+        diagnostics.push(diag);
     }
 }
 
