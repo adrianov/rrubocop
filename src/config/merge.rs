@@ -169,11 +169,28 @@ pub(crate) fn merge_department_config(
     merge_exclude_list(
         &mut base.exclude,
         &overlay.exclude,
-        inherit_mode
-            .map(|im| im.override_keys.contains("Exclude"))
-            .unwrap_or(false),
+        exclude_should_replace(inherit_mode, false, false),
     );
     merge_include_list(&mut base.include, &overlay.include, should_merge_include);
+}
+
+/// RuboCop replaces Exclude unless `inherit_mode.merge` lists it.
+pub(crate) fn exclude_should_replace(
+    inherit_mode: Option<&InheritMode>,
+    overlay_merge: bool,
+    overlay_override: bool,
+) -> bool {
+    if overlay_override {
+        return true;
+    }
+    if overlay_merge {
+        return false;
+    }
+    match inherit_mode {
+        Some(im) if im.override_keys.contains("Exclude") => true,
+        Some(im) if im.merge.contains("Exclude") => false,
+        _ => true,
+    }
 }
 
 pub(crate) fn merge_exclude_list(

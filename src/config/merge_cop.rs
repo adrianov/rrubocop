@@ -6,7 +6,7 @@ use serde_yml::Value;
 
 use crate::cop::{CopConfig, EnabledState};
 
-use super::merge::{merge_exclude_list, merge_include_list};
+use super::merge::{exclude_should_replace, merge_exclude_list, merge_include_list};
 use super::types::InheritMode;
 
 /// Merge a single cop's overlay config into its base config.
@@ -36,9 +36,11 @@ fn merge_cop_lists(base: &mut CopConfig, overlay: &CopConfig, inherit_mode: Opti
     merge_exclude_list(
         &mut base.exclude,
         &overlay.exclude,
-        inherit_mode
-            .map(|im| im.override_keys.contains("Exclude"))
-            .unwrap_or(false),
+        exclude_should_replace(
+            inherit_mode,
+            cop_inherit_keys(overlay, "merge").contains("Exclude"),
+            cop_inherit_keys(overlay, "override").contains("Exclude"),
+        ),
     );
     merge_include_list(&mut base.include, &overlay.include, should_merge_include);
 }
@@ -54,13 +56,17 @@ fn merge_cop_options(base: &mut CopConfig, overlay: &CopConfig) {
 }
 
 fn cop_inherit_merge_keys(overlay: &CopConfig) -> HashSet<String> {
+    cop_inherit_keys(overlay, "merge")
+}
+
+fn cop_inherit_keys(overlay: &CopConfig, list: &str) -> HashSet<String> {
     let Some(mode) = overlay.options.get("inherit_mode") else {
         return HashSet::new();
     };
     let Some(map) = mode.as_mapping() else {
         return HashSet::new();
     };
-    seq_to_string_set(map.get(Value::String("merge".to_string())))
+    seq_to_string_set(map.get(Value::String(list.to_string())))
 }
 
 fn seq_to_string_set(value: Option<&Value>) -> HashSet<String> {

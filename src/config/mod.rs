@@ -113,7 +113,7 @@ mod tests {
     }
 
     #[test]
-    fn inherit_from_exclude_appends() {
+    fn inherit_from_exclude_replaces() {
         let dir = tempfile::tempdir().unwrap();
         write_yaml(
             dir.path(),
@@ -131,8 +131,79 @@ mod tests {
         )
         .unwrap()
         .cop_config("Style/Foo");
+        assert!(!cc.exclude.contains(&"vendor/**".to_string()));
+        assert!(cc.exclude.contains(&"tmp/**".to_string()));
+    }
+
+    #[test]
+    fn inherit_from_exclude_merges_with_inherit_mode() {
+        let dir = tempfile::tempdir().unwrap();
+        write_yaml(
+            dir.path(),
+            "base.yml",
+            "Style/Foo:\n  Exclude:\n    - 'vendor/**'\n",
+        );
+        let cc = load_config(
+            Some(&write_yaml(
+                dir.path(),
+                ".rubocop.yml",
+                "inherit_from: base.yml\ninherit_mode:\n  merge:\n    - Exclude\nStyle/Foo:\n  Exclude:\n    - 'tmp/**'\n",
+            )),
+            None,
+            None,
+        )
+        .unwrap()
+        .cop_config("Style/Foo");
         assert!(cc.exclude.contains(&"vendor/**".to_string()));
         assert!(cc.exclude.contains(&"tmp/**".to_string()));
+    }
+
+    #[test]
+    fn plugin_cop_exclude_replaced_by_project() {
+        // rubocop-rspec defaults Exclude request specs; a project Exclude list
+        // replaces that default, so RSpec/DescribeClass still runs there.
+        let dir = tempfile::tempdir().unwrap();
+        let config = load_config(
+            Some(&write_config(
+                dir.path(),
+                "plugins:\n  - rubocop-rspec\n\nRSpec/DescribeClass:\n  Exclude:\n    - 'spec/integration/**/*_spec.rb'\n",
+            )),
+            Some(dir.path()),
+            None,
+        )
+        .unwrap();
+        let cc = config.cop_config("RSpec/DescribeClass");
+        assert_eq!(cc.exclude, vec!["spec/integration/**/*_spec.rb".to_string()]);
+        assert!(config.is_cop_enabled(
+            "RSpec/DescribeClass",
+            Path::new("spec/requests/foo_spec.rb"),
+            &["**/*_spec.rb", "**/spec/**/*"],
+            &[],
+        ));
+    }
+
+    #[test]
+    fn plugin_cop_exclude_kept_without_project_override() {
+        let dir = tempfile::tempdir().unwrap();
+        let config = load_config(
+            Some(&write_config(dir.path(), "plugins:\n  - rubocop-rspec\n")),
+            Some(dir.path()),
+            None,
+        )
+        .unwrap();
+        assert!(
+            config
+                .cop_config("RSpec/DescribeClass")
+                .exclude
+                .iter()
+                .any(|e| e.contains("spec/requests"))
+        );
+        assert!(!config.is_cop_enabled(
+            "RSpec/DescribeClass",
+            Path::new("spec/requests/foo_spec.rb"),
+            &["**/*_spec.rb", "**/spec/**/*"],
+            &[],
+        ));
     }
 
     #[test]
