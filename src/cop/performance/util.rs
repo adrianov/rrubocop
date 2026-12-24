@@ -92,6 +92,28 @@ pub fn block_of(node: Node<'_>) -> Option<Node<'_>> {
     node.child_by_field_name("block")
 }
 
+/// Sole non-comment statement of a block body.
+pub fn sole_stmt(block: Node<'_>) -> Option<Node<'_>> {
+    let body = block.child_by_field_name("body")?;
+    let stmts: Vec<_> = named_kids(body)
+        .into_iter()
+        .filter(|c| c.kind() != "comment")
+        .collect();
+    match stmts.as_slice() {
+        [only] => Some(*only),
+        _ => None,
+    }
+}
+
+/// Index arguments of `recv[…]`, excluding the receiver, blocks, and comments.
+pub fn index_args(node: Node<'_>) -> Vec<Node<'_>> {
+    let object = node.child_by_field_name("object").map(|o| o.id());
+    named_kids(node)
+        .into_iter()
+        .filter(|c| Some(c.id()) != object && !matches!(c.kind(), "block" | "do_block" | "comment"))
+        .collect()
+}
+
 /// The call owns a block, or is the sole statement of a block body
 /// (RuboCop's `node.parent.block_type?`).
 pub fn in_block(node: Node<'_>) -> bool {

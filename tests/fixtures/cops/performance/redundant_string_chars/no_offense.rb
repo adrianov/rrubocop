@@ -1,0 +1,9 @@
+str[0..2].chars
+str[0]
+str[0...2].chars
+str[-1]
+str.length
+str.size
+str.empty?
+str.chars.last(2)
+str.chars.drop(2)

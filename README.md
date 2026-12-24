@@ -66,7 +66,7 @@ Departments grow breadth-first from common RuboCop plugin sets (nitrocop / gem s
 | `Lint/*`, `Style/*`, `Naming/*`, `Security/*` | 69 / 143 / 9 / 4 |
 | `Metrics/*` | `AbcSize`, `BlockNesting`, `ClassLength`, `CollectionLiteralLength`, `ModuleLength`, `ParameterLists` |
 | `Rails/*` | 63 rails cops |
-| `Performance/*` | 24 performance cops |
+| `Performance/*` | 44 performance cops |
 | `RSpec/*` | 105 rspec cops |
 | `RSpecRails/*` | 8 (`AvoidSetupHook`, `HaveHttpStatus`, `HttpStatus`, `HttpStatusNameConsistency`, `InferredSpecType`, `MinitestAssertions`, `NegationBeValid`, `TravelAround`) |
 | `FactoryBot/*` | 11 (`AssociationStyle`, `AttributeDefinedStatically`, `ConsistentParenthesesStyle`, `CreateList`, `ExcessiveCreateList`, `FactoryAssociationWithStrategy`, `FactoryClassName`, `FactoryNameStyle`, `IdSequence`, `RedundantFactoryOption`, `SyntaxMethods`) |

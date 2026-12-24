@@ -12,6 +12,15 @@ use crate::parse::source::SourceFile;
 pub use escapes::interpret_string_escapes;
 pub use literal::to_string_literal;
 
+/// Trailing option letters of a `/.../flags` or `%r{...}flags` literal.
+pub fn regex_flags(bytes: &[u8]) -> &[u8] {
+    let mut i = bytes.len();
+    while i > 0 && bytes[i - 1].is_ascii_alphabetic() {
+        i -= 1;
+    }
+    &bytes[i..]
+}
+
 /// Body of a flag-free, interpolation-free regexp literal (`(regexp (str ..) (regopt))`).
 pub fn literal_regex_body(source: &SourceFile, node: Node<'_>) -> Option<String> {
     if node.kind() != "regex" || node_bytes(source, node).last()?.is_ascii_alphabetic() {
