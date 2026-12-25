@@ -5,7 +5,6 @@
 //! `default: true, null: false` (or equivalent `change_column_null`).
 
 mod options;
-mod types;
 
 use tree_sitter::Node;
 
@@ -18,23 +17,27 @@ use crate::parse::source::SourceFile;
 
 pub struct ThreeStateBooleanColumn;
 
-const MSG: &str =
-    "Boolean columns should always have a default value and a `NOT NULL` constraint.";
+const MSG: &str = "Boolean columns should always have a default value and a `NOT NULL` constraint.";
 
 /// `(send nil? :add_column _ <boolean> options?)`.
-fn match_add_column<'a>(source: &SourceFile, node: Node<'a>) -> Option<(Node<'a>, Option<Node<'a>>)> {
+fn match_add_column<'a>(
+    source: &SourceFile,
+    node: Node<'a>,
+) -> Option<(Node<'a>, Option<Node<'a>>)> {
     if call_receiver(node).is_some() {
         return None;
     }
     let args = argument_nodes(node);
-    (args.len() >= 3 && types::is_boolean_type(source, args[2])).then(|| (args[1], args.get(3).map(|n| *n)))
+    (args.len() >= 3 && options::is_boolean_type(source, args[2]))
+        .then(|| (args[1], args.get(3).map(|n| *n)))
 }
 
 /// `(send !nil? :column <boolean> options?)`.
 fn match_column<'a>(source: &SourceFile, node: Node<'a>) -> Option<(Node<'a>, Option<Node<'a>>)> {
     call_receiver(node)?;
     let args = argument_nodes(node);
-    (args.len() >= 2 && types::is_boolean_type(source, args[1])).then(|| (args[0], args.get(2).map(|n| *n)))
+    (args.len() >= 2 && options::is_boolean_type(source, args[1]))
+        .then(|| (args[0], args.get(2).map(|n| *n)))
 }
 
 /// `(send !nil? :boolean options?)`.
@@ -82,7 +85,7 @@ fn table_node<'a>(source: &SourceFile, node: Node<'a>) -> Option<Node<'a>> {
 fn nearest_def(node: Node<'_>) -> Option<Node<'_>> {
     let mut cur = node;
     while let Some(parent) = cur.parent() {
-        if types::is_def_kind(parent.kind()) {
+        if options::is_def_kind(parent.kind()) {
             return Some(parent);
         }
         cur = parent;
@@ -127,12 +130,21 @@ impl Cop for ThreeStateBooleanColumn {
         diagnostics: &mut Vec<Diagnostic>,
         mut corrections: Option<&mut Vec<Correction>>,
     ) {
-        emit_opt(self, source, offense(source, node), diagnostics, &mut corrections);
+        emit_opt(
+            self,
+            source,
+            offense(source, node),
+            diagnostics,
+            &mut corrections,
+        );
     }
 }
 
 #[cfg(test)]
 mod tests {
     use super::*;
-    crate::cop_fixture_tests!(ThreeStateBooleanColumn, "cops/rails/three_state_boolean_column");
+    crate::cop_fixture_tests!(
+        ThreeStateBooleanColumn,
+        "cops/rails/three_state_boolean_column"
+    );
 }

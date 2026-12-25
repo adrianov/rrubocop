@@ -1,7 +1,6 @@
 //! Format-sequence parsing for Style/RedundantFormat.
 //! Mirrors lib/rubocop/cop/utils/format_string.rb parsing semantics.
 
-
 pub(crate) struct Seq {
     pub start: usize,
     pub end: usize,
@@ -73,7 +72,10 @@ fn parse_one(string: &str, start: usize) -> Option<(Seq, usize)> {
         return None;
     }
     let end = start + 1 + p.pos + 1;
-    Some((p.build(start, end, type_char as char, fields.0, fields.1, fields.2), end))
+    Some((
+        p.build(start, end, type_char as char, fields.0, fields.1, fields.2),
+        end,
+    ))
 }
 
 /// Run the cursor through flags, arg number, width, precision, and name.
@@ -88,7 +90,8 @@ fn scan_fields(p: &mut ParsePos<'_>) -> (Option<usize>, Option<usize>, Option<(c
 
 /// `%%` is a literal percent, not a sequence.
 fn literal_percent(rest: &str, start: usize) -> Option<Option<(Seq, usize)>> {
-    (rest.as_bytes().first() == Some(&b'%')).then(|| Some((Seq::blank(start, start + 2, '%'), start + 2)))
+    (rest.as_bytes().first() == Some(&b'%'))
+        .then(|| Some((Seq::blank(start, start + 2, '%'), start + 2)))
 }
 
 /// Cursor over the text following `%` in one format sequence.
@@ -233,4 +236,3 @@ fn digits(bytes: &[u8], from: usize) -> (String, usize) {
     }
     (String::from_utf8_lossy(&bytes[from..end]).into_owned(), end)
 }
-

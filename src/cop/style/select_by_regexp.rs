@@ -8,11 +8,9 @@ use crate::correction::Correction;
 use crate::diagnostic::Diagnostic;
 use crate::parse::source::SourceFile;
 
-mod hash;
-mod regexp;
+mod targets;
 
-use hash::creates_hash;
-use regexp::{candidate_names, regexp_body};
+use targets::{candidate_names, creates_hash, regexp_body};
 
 pub struct SelectByRegexp;
 

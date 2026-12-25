@@ -5,7 +5,7 @@ use tree_sitter::Node;
 use crate::cop::shared::{call_method_name, call_receiver, node_bytes};
 use crate::parse::source::SourceFile;
 
-use super::probe::{int_value, rand_arg_bounds, rand_call, rand_prefix};
+use super::{int_value, rand_arg_bounds, rand_call, rand_prefix};
 
 pub(super) struct Shape {
     pub(super) prefix: String,

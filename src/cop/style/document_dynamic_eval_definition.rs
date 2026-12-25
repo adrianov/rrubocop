@@ -2,7 +2,6 @@
 //! Reference: rubocop-1.77.0/lib/rubocop/cop/style/document_dynamic_eval_definition.rb
 
 mod comments;
-mod text;
 
 use tree_sitter::Node;
 
@@ -86,8 +85,7 @@ fn push_diagnostic(
 fn eval_calls<'a>(source: &'a SourceFile, root: Node<'a>) -> Vec<Node<'a>> {
     fn walk<'a>(source: &SourceFile, node: Node<'a>, out: &mut Vec<Node<'a>>) {
         if matches!(node.kind(), "call" | "command" | "command_call")
-            && call_method_name(source, node)
-                .is_some_and(|m| EVAL_METHODS.contains(&m))
+            && call_method_name(source, node).is_some_and(|m| EVAL_METHODS.contains(&m))
         {
             out.push(node);
         }
@@ -99,6 +97,69 @@ fn eval_calls<'a>(source: &'a SourceFile, root: Node<'a>) -> Vec<Node<'a>> {
     let mut out = Vec::new();
     walk(source, root, &mut out);
     out
+}
+
+/// Comment-looking line prefix (`^\s*#` not followed by `{`).
+fn strip_block_comment(line: &str) -> Option<String> {
+    let trimmed = line.trim_start();
+    if !trimmed.starts_with('#') || trimmed[1..].starts_with('{') {
+        return None;
+    }
+    Some(trimmed[1..].to_string())
+}
+
+/// Line contains a `#` that does not start an interpolation.
+fn has_inline_comment(line: &str) -> bool {
+    let bytes = line.as_bytes();
+    bytes
+        .iter()
+        .enumerate()
+        .any(|(i, &b)| b == b'#' && bytes.get(i + 1) != Some(&b'{'))
+}
+
+/// Adjacent comment lines merged into blocks (joined strings).
+fn comment_blocks(lines: &[(usize, String)]) -> Vec<String> {
+    let mut blocks: Vec<String> = Vec::new();
+    let mut prev_line: Option<usize> = None;
+    for (idx, line) in lines {
+        let Some(stripped) = strip_block_comment(line) else {
+            continue;
+        };
+        if prev_line.is_some_and(|p| p + 1 == *idx) {
+            if let Some(last) = blocks.last_mut() {
+                last.push('\n');
+                last.push_str(&stripped);
+            }
+        } else {
+            blocks.push(stripped.clone());
+        }
+        prev_line = Some(*idx);
+    }
+    blocks
+}
+
+fn source_lines(source: &crate::parse::source::SourceFile) -> Vec<String> {
+    String::from_utf8_lossy(source.as_bytes())
+        .lines()
+        .map(str::to_string)
+        .collect()
+}
+
+/// Remove trailing comments from each line (`/\s*#(?!{).*/`).
+fn strip_inline_comments(text: &str) -> String {
+    text.lines()
+        .map(|line| &line[..inline_comment_cut(line)])
+        .collect::<Vec<_>>()
+        .join("\n")
+}
+
+fn inline_comment_cut(line: &str) -> usize {
+    let bytes = line.as_bytes();
+    bytes
+        .iter()
+        .enumerate()
+        .find(|(i, b)| **b == b'#' && bytes.get(i + 1) != Some(&b'{'))
+        .map_or(line.len(), |(i, _)| i)
 }
 
 #[cfg(test)]

@@ -2,11 +2,9 @@
 //! and rescue constructs.
 
 mod branches;
-mod literals;
 
 use std::collections::HashSet;
 
-use literals::{is_const_branch, literal_branch, unwrap_clause};
 use tree_sitter::Node;
 
 use crate::cop::{Cop, CopConfig};
@@ -17,7 +15,7 @@ pub struct DuplicateBranch;
 
 const MSG: &str = "Duplicate branch body detected.";
 
-use branches::{body_text, offense_range, Branch};
+use branches::{Branch, body_text, is_const_branch, literal_branch, offense_range, unwrap_clause};
 
 /// Branch position: a `then`-style body or an `else` clause body.
 fn push_elsif_branches<'a>(node: Node<'a>, branches: &mut Vec<Branch<'a>>) -> Option<Node<'a>> {
@@ -53,11 +51,7 @@ fn if_unless_branches<'a>(node: Node<'a>) -> Vec<Branch<'a>> {
     branches
 }
 
-fn clause_branches<'a>(
-    node: Node<'a>,
-    clause_kind: &str,
-    body_field: &str,
-) -> Vec<Branch<'a>> {
+fn clause_branches<'a>(node: Node<'a>, clause_kind: &str, body_field: &str) -> Vec<Branch<'a>> {
     let mut branches = Vec::new();
     let mut cur = node.walk();
     for child in node.named_children(&mut cur) {
@@ -137,11 +131,7 @@ impl Cop for DuplicateBranch {
         let ignore_literal = config.get_bool("IgnoreLiteralBranches", false);
         let ignore_const = config.get_bool("IgnoreConstantBranches", false);
         let ignore_dup_else = config.get_bool("IgnoreDuplicateElseBranch", false);
-        let considered = considered_branches(
-            collect_branches(node),
-            ignore_literal,
-            ignore_const,
-        );
+        let considered = considered_branches(collect_branches(node), ignore_literal, ignore_const);
         let mut seen: HashSet<Vec<u8>> = HashSet::new();
         for (idx, branch) in considered.iter().enumerate() {
             if seen.insert(body_text(source, branch.node()).to_vec()) {

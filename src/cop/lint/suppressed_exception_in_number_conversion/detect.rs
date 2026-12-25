@@ -4,8 +4,7 @@
 
 use tree_sitter::Node;
 
-use report::{offense_span, prefer_text};
-use super::{SuppressedExceptionInNumberConversion, push};
+use super::{SuppressedExceptionInNumberConversion, offense_span, prefer_text, push};
 use crate::cop::shared::{
     argument_nodes, call_method_name, call_receiver, is_const_named, node_text,
 };
@@ -110,8 +109,6 @@ fn has_else_clause(parent: Node<'_>, rescue_node: Node<'_>) -> bool {
         .any(|c| c.kind() == "else")
 }
 
-mod report;
-
 /// `Integer(arg) rescue nil` — handler must be a bare `nil` literal.
 pub(super) fn check_modifier(
     cop: &SuppressedExceptionInNumberConversion,
@@ -177,4 +174,3 @@ pub(super) fn check_rescue(
         corrections,
     );
 }
-

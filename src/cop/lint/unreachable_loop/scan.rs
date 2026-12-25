@@ -1,6 +1,8 @@
+//! Break/continue scanning for Lint/UnreachableLoop.
+
 use super::*;
 
-pub(super) fn kernel_break_call(source: &SourceFile, node: Node<'_>) -> bool {
+fn kernel_break_call(source: &SourceFile, node: Node<'_>) -> bool {
     let Some(method) = call_method_name(source, node) else {
         return false;
     };
@@ -9,23 +11,25 @@ pub(super) fn kernel_break_call(source: &SourceFile, node: Node<'_>) -> bool {
     }
     match call_receiver(node) {
         None => true,
-        Some(receiver) => {
-            receiver.kind() == "constant" && node_text(source, receiver) == b"Kernel"
-        }
+        Some(receiver) => receiver.kind() == "constant" && node_text(source, receiver) == b"Kernel",
     }
 }
 
 /// `break_statement?` from the reference.
-pub(super) fn breaking_container(source: &SourceFile, node: Node<'_>) -> bool {
+fn breaking_container(source: &SourceFile, node: Node<'_>) -> bool {
     let statements = child_statements(node);
-    let Some(stmt) = statements.iter().copied().find(|s| break_statement(source, *s)) else {
+    let Some(stmt) = statements
+        .iter()
+        .copied()
+        .find(|s| break_statement(source, *s))
+    else {
         return false;
     };
     let index = statements.iter().position(|s| *s == stmt);
     !preceded_by_continue(source, &statements, index)
 }
 
-pub(super) fn breaking_conditional(source: &SourceFile, node: Node<'_>) -> bool {
+fn breaking_conditional(source: &SourceFile, node: Node<'_>) -> bool {
     let Some((consequence, alternative)) = if_branches(node) else {
         return false;
     };
@@ -74,7 +78,7 @@ pub(super) fn child_statements(node: Node<'_>) -> Vec<Node<'_>> {
 }
 
 /// (consequence, alternative); both absent → the loop exit is conditional.
-pub(super) fn if_branches(node: Node<'_>) -> Option<(Option<Node<'_>>, Option<Node<'_>>)> {
+fn if_branches(node: Node<'_>) -> Option<(Option<Node<'_>>, Option<Node<'_>>)> {
     match node.kind() {
         "if" | "elsif" => Some((
             then_first(node.child_by_field_name("consequence")),
@@ -85,7 +89,7 @@ pub(super) fn if_branches(node: Node<'_>) -> Option<(Option<Node<'_>>, Option<No
     }
 }
 
-pub(super) fn then_first(then_node: Option<Node<'_>>) -> Option<Node<'_>> {
+fn then_first(then_node: Option<Node<'_>>) -> Option<Node<'_>> {
     let node = then_node?;
     if node.kind() == "then" {
         let mut cur = node.walk();
@@ -107,11 +111,15 @@ fn case_else_breaks(source: &SourceFile, node: Node<'_>) -> bool {
     break_statement(source, else_clause)
 }
 
-pub(super) fn case_breaks(source: &SourceFile, node: Node<'_>) -> bool {
+fn case_breaks(source: &SourceFile, node: Node<'_>) -> bool {
     if !case_else_breaks(source, node) {
         return false;
     }
-    let body_kind = if node.kind() == "case" { "when" } else { "in_clause" };
+    let body_kind = if node.kind() == "case" {
+        "when"
+    } else {
+        "in_clause"
+    };
     let mut cur = node.walk();
     node.children(&mut cur)
         .filter(|c| c.kind() == body_kind)
@@ -119,4 +127,62 @@ pub(super) fn case_breaks(source: &SourceFile, node: Node<'_>) -> bool {
             Some(body) => break_statement(source, body),
             None => false,
         })
+}
+
+
+/// An earlier sibling makes the loop continue past this exit.
+pub(super) fn preceded_by_continue(
+    source: &SourceFile,
+    statements: &[Node<'_>],
+    index: Option<usize>,
+) -> bool {
+    let Some(index) = index else {
+        return false;
+    };
+    statements[..index].iter().any(|sibling| {
+        if LOOP_KINDS.contains(&sibling.kind()) {
+            return false;
+        }
+        // `items.each do … end` is one `call` node with a block field here
+        // (the reference sees the same send+block pair via `children.first`).
+        if matches!(sibling.kind(), "call" | "command" | "command_call")
+            && sibling.child_by_field_name("block").is_some()
+            && is_loop_method(source, *sibling)
+        {
+            return false;
+        }
+        let mut continue_found = false;
+        for_each_descendant(*sibling, |descendant| {
+            if matches!(descendant.kind(), "next" | "redo") {
+                continue_found = true;
+            }
+        });
+        continue_found
+    })
+}
+
+/// `break_statement.each_descendant(:or).last&.rhs in CONTINUE_KEYWORDS`.
+pub(super) fn conditional_continue(source: &SourceFile, node: Node<'_>) -> bool {
+    let last_or = last_or_descendant(source, node);
+    last_or
+        .and_then(|or| or.child_by_field_name("right"))
+        .is_some_and(|rhs| matches!(rhs.kind(), "next" | "redo"))
+}
+
+/// Last `||`/`or` node in document order among the descendants.
+fn last_or_descendant<'a>(source: &SourceFile, node: Node<'a>) -> Option<Node<'a>> {
+    let mut last: Option<Node<'a>> = None;
+    scan_or_descendants(source, node, &mut last);
+    last
+}
+
+fn scan_or_descendants<'a>(source: &SourceFile, node: Node<'a>, last: &mut Option<Node<'a>>) {
+    if node.kind() == "binary" && matches!(binary_operator(source, node), Some(b"||") | Some(b"or"))
+    {
+        *last = Some(node);
+    }
+    let mut cur = node.walk();
+    for child in node.children(&mut cur) {
+        scan_or_descendants(source, child, last);
+    }
 }

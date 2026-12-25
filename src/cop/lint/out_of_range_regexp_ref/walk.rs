@@ -3,13 +3,12 @@
 use tree_sitter::Node;
 
 use crate::cop::Cop;
-use crate::cop::shared::{argument_nodes, call_method_name, node_bytes};
 use crate::cop::lint::out_of_range_regexp_ref::OutOfRangeRegexpRef;
+use crate::cop::shared::{argument_nodes, call_method_name, node_bytes};
 use crate::diagnostic::Diagnostic;
 use crate::parse::source::SourceFile;
 
-use super::scan::{captures, interpolated, regexp_body};
-use super::{in_pattern_regexps, when_regexp_conditions};
+use super::{captures, in_pattern_regexps, interpolated, regexp_body, when_regexp_conditions};
 
 /// Methods whose (first) argument is a regexp.
 const REGEXP_ARGUMENT_METHODS: &[&[u8]] = &[
@@ -174,7 +173,9 @@ fn element_match(state: &mut State, source: &SourceFile, node: Node<'_>) {
 fn call_match(state: &mut State, source: &SourceFile, node: Node<'_>) {
     let method = call_method_name(source, node).unwrap_or(b"");
     let receiver = node.child_by_field_name("receiver");
-    let first_arg = argument_nodes(node).into_iter().find(|c| c.kind() == "regex");
+    let first_arg = argument_nodes(node)
+        .into_iter()
+        .find(|c| c.kind() == "regex");
     if let Some(arg) = first_arg.filter(|_| REGEXP_ARGUMENT_METHODS.contains(&method)) {
         state.check_regexp(source, arg);
     } else if let Some(r) = receiver.filter(|r| r.kind() == "regex") {

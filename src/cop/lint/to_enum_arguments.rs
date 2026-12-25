@@ -11,11 +11,9 @@ use crate::correction::Correction;
 use crate::diagnostic::{Diagnostic, Severity};
 use crate::parse::source::SourceFile;
 
-mod params;
-mod passes;
+mod analysis;
 
-use params::def_params;
-use passes::{argument_passes, name_arg_matches};
+use analysis::{argument_passes, def_params, name_arg_matches};
 
 /// Lint/ToEnumArguments.
 pub struct ToEnumArguments;

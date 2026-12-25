@@ -1,8 +1,7 @@
 //! Style/MapCompactWithConditionalBlock — `select`/`reject` over
 //! `map { … }.compact` and bare `filter_map { … }`.
 
-mod branch;
-mod nexts;
+mod blocks;
 mod shapes;
 
 use tree_sitter::Node;
@@ -46,7 +45,13 @@ fn compact_hit<'a>(source: &SourceFile, node: Node<'a>) -> Option<Hit> {
     let sel = method_node(inner)?;
     let m = shapes::match_block(source, inner)?;
     let current = current_text(inner_method);
-    Some(build_hit(source, sel.start_byte(), node.end_byte(), &current, &m))
+    Some(build_hit(
+        source,
+        sel.start_byte(),
+        node.end_byte(),
+        &current,
+        &m,
+    ))
 }
 
 /// (map call, method name) under `.compact` — no args, map/filter_map only.
@@ -61,7 +66,10 @@ fn compact_source<'a>(source: &'a SourceFile, node: Node<'a>) -> Option<(Node<'a
 
 /// Current code text cited in the message.
 fn current_text(inner_method: &[u8]) -> String {
-    format!("{} {{ ... }}.compact", String::from_utf8_lossy(inner_method))
+    format!(
+        "{} {{ ... }}.compact",
+        String::from_utf8_lossy(inner_method)
+    )
 }
 
 /// `x.filter_map { |e| … }` with a conditional body.
@@ -71,7 +79,13 @@ fn filter_map_hit<'a>(source: &SourceFile, node: Node<'a>) -> Option<Hit> {
     }
     let sel = method_node(node)?;
     let m = shapes::match_block(source, node)?;
-    Some(build_hit(source, sel.start_byte(), node.end_byte(), "filter_map { ... }", &m))
+    Some(build_hit(
+        source,
+        sel.start_byte(),
+        node.end_byte(),
+        "filter_map { ... }",
+        &m,
+    ))
 }
 
 fn build_hit(

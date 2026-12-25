@@ -2,11 +2,9 @@
 //!
 //! Reference: rubocop 1.77.0 lib/rubocop/cop/lint/unreachable_loop.rb
 
-mod break_scan;
-mod continue_scan;
+mod scan;
 
-use break_scan::*;
-use continue_scan::*;
+use scan::{break_statement, child_statements, conditional_continue, preceded_by_continue};
 
 use tree_sitter::Node;
 
@@ -25,36 +23,90 @@ const MSG: &str = "This loop will have at most one iteration.";
 
 /// `Enumerable.instance_methods` + `each` + `Enumerator` methods.
 const LOOP_METHODS: &[&[u8]] = &[
-    b"all?", b"any?", b"chain", b"chunk", b"chunk_while", b"collect", b"collect_concat",
-    b"compact", b"count", b"cycle", b"detect", b"drop", b"drop_while", b"each", b"each_cons",
-    b"each_entry", b"each_slice", b"each_with_index", b"each_with_object", b"entries",
-    b"filter", b"filter_map", b"find", b"find_all", b"find_index", b"first", b"flat_map",
-    b"grep", b"grep_v", b"group_by", b"include?", b"inject", b"lazy", b"map", b"map!",
-    b"max", b"max_by", b"member?", b"min", b"min_by", b"minmax", b"minmax_by", b"none?",
-    b"one?", b"partition", b"reduce", b"reject", b"reject!", b"reverse_each", b"select",
-    b"select!", b"slice_after", b"slice_before", b"slice_when", b"sort", b"sort_by", b"sum",
-    b"take", b"take_while", b"tally", b"to_a", b"to_h", b"to_set", b"uniq", b"zip",
+    b"all?",
+    b"any?",
+    b"chain",
+    b"chunk",
+    b"chunk_while",
+    b"collect",
+    b"collect_concat",
+    b"compact",
+    b"count",
+    b"cycle",
+    b"detect",
+    b"drop",
+    b"drop_while",
+    b"each",
+    b"each_cons",
+    b"each_entry",
+    b"each_slice",
+    b"each_with_index",
+    b"each_with_object",
+    b"entries",
+    b"filter",
+    b"filter_map",
+    b"find",
+    b"find_all",
+    b"find_index",
+    b"first",
+    b"flat_map",
+    b"grep",
+    b"grep_v",
+    b"group_by",
+    b"include?",
+    b"inject",
+    b"lazy",
+    b"map",
+    b"map!",
+    b"max",
+    b"max_by",
+    b"member?",
+    b"min",
+    b"min_by",
+    b"minmax",
+    b"minmax_by",
+    b"none?",
+    b"one?",
+    b"partition",
+    b"reduce",
+    b"reject",
+    b"reject!",
+    b"reverse_each",
+    b"select",
+    b"select!",
+    b"slice_after",
+    b"slice_before",
+    b"slice_when",
+    b"sort",
+    b"sort_by",
+    b"sum",
+    b"take",
+    b"take_while",
+    b"tally",
+    b"to_a",
+    b"to_h",
+    b"to_set",
+    b"uniq",
+    b"zip",
     // ENUMERATOR_METHODS
-    b"downto", b"loop", b"times", b"upto",
+    b"downto",
+    b"loop",
+    b"times",
+    b"upto",
 ];
 
 /// `raise fail throw exit exit! abort` — any of these breaks the loop.
 const BREAK_COMMANDS: [&[u8]; 6] = [b"raise", b"fail", b"throw", b"exit", b"exit!", b"abort"];
 
-const LOOP_KINDS: [&str; 5] = [
-    "while",
-    "until",
-    "while_modifier",
-    "until_modifier",
-    "for",
-];
+const LOOP_KINDS: [&str; 5] = ["while", "until", "while_modifier", "until_modifier", "for"];
 
 fn node_text<'a>(source: &'a SourceFile, node: Node<'_>) -> &'a [u8] {
     &source.as_bytes()[node.start_byte()..node.end_byte()]
 }
 
 fn binary_operator<'a>(source: &'a SourceFile, node: Node<'_>) -> Option<&'a [u8]> {
-    node.child_by_field_name("operator").map(|op| node_text(source, op))
+    node.child_by_field_name("operator")
+        .map(|op| node_text(source, op))
 }
 
 fn allowed_patterns(config: &CopConfig) -> Vec<String> {
@@ -160,11 +212,7 @@ fn first_line_width(source: &SourceFile, start: usize, end: usize) -> usize {
         .unwrap_or(1)
 }
 
-fn is_block_loop<'a>(
-    source: &SourceFile,
-    node: Node<'a>,
-    config: &CopConfig,
-) -> Option<Node<'a>> {
+fn is_block_loop<'a>(source: &SourceFile, node: Node<'a>, config: &CopConfig) -> Option<Node<'a>> {
     let call = node.parent()?;
     if !is_loop_method(source, call) {
         return None;
@@ -211,23 +259,18 @@ impl Cop for UnreachableLoop {
         if !is_single_iteration_loop(source, node, config) {
             return;
         }
-        let Some(stmt) = statements.iter().copied().find(|s| break_statement(source, *s))
+        let Some(stmt) = statements
+            .iter()
+            .copied()
+            .find(|s| break_statement(source, *s))
         else {
             return;
         };
-        report_exit(
-            self,
-            source,
-            node,
-            &statements,
-            stmt,
-            diagnostics,
-        );
+        report_exit(self, source, node, &statements, stmt, diagnostics);
     }
 }
 
 #[cfg(test)]
-
 #[cfg(test)]
 mod tests {
     use super::*;

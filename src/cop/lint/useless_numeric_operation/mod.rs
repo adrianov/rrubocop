@@ -10,11 +10,9 @@ use crate::correction::Correction;
 use crate::diagnostic::{Diagnostic, Severity};
 use crate::parse::source::SourceFile;
 
-mod lvar;
-mod numeric;
+mod analysis;
 
-use lvar::is_lvar;
-use numeric::{abbreviated_operator, binary_operator, int_value, sole_argument};
+use analysis::{abbreviated_operator, binary_operator, int_value, is_lvar, sole_argument};
 
 pub struct UselessNumericOperation;
 
@@ -34,10 +32,7 @@ fn useless_binary<'a>(source: &'a SourceFile, node: Node<'a>) -> Option<(Node<'a
     Some((left, operation, number))
 }
 
-fn useless_call<'a>(
-    source: &'a SourceFile,
-    node: Node<'a>,
-) -> Option<(Node<'a>, &'a [u8], u64)> {
+fn useless_call<'a>(source: &'a SourceFile, node: Node<'a>) -> Option<(Node<'a>, &'a [u8], u64)> {
     let operation = call_method_name(source, node)?;
     if !OPERATORS.contains(&operation) {
         return None;
@@ -56,7 +51,8 @@ fn useless_call<'a>(
 /// `x&.+ 0` is a csend for the reference — the matcher never matches it.
 fn safe_nav_call(node: Node<'_>) -> bool {
     let mut cur = node.walk();
-    node.children(&mut cur).any(|c| !c.is_named() && c.kind() == "&.")
+    node.children(&mut cur)
+        .any(|c| !c.is_named() && c.kind() == "&.")
 }
 
 fn useless_op_asgn<'a>(
@@ -152,7 +148,11 @@ impl Cop for UselessNumericOperation {
         }
         let name = node_bytes(source, name_node);
         let replacement = if abbreviated(operation) {
-            format!("{} = {}", String::from_utf8_lossy(name), String::from_utf8_lossy(name))
+            format!(
+                "{} = {}",
+                String::from_utf8_lossy(name),
+                String::from_utf8_lossy(name)
+            )
         } else {
             String::from_utf8_lossy(name).into_owned()
         };
@@ -163,7 +163,10 @@ impl Cop for UselessNumericOperation {
 #[cfg(test)]
 mod tests {
     use super::*;
-    crate::cop_fixture_tests!(UselessNumericOperation, "cops/lint/useless_numeric_operation");
+    crate::cop_fixture_tests!(
+        UselessNumericOperation,
+        "cops/lint/useless_numeric_operation"
+    );
 
     #[test]
     fn assigned_receiver_is_quiet_in_both_call_forms() {

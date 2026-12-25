@@ -2,8 +2,7 @@
 
 use tree_sitter::Node;
 
-use super::branch::{branches, Branches};
-use super::nexts::{is_arg, is_next_of, missing_or_bare_next, skipped};
+use super::blocks::{Branches, branches, is_arg, is_next_of, missing_or_bare_next, skipped};
 use crate::cop::shared::{named_kids, node_text};
 use crate::parse::source::SourceFile;
 
@@ -30,10 +29,12 @@ fn block_argument<'a>(block: Node<'a>) -> Option<Node<'a>> {
 /// `block_body`.
 fn body_statements<'a>(block: Node<'a>) -> Option<Vec<Node<'a>>> {
     let body = block.child_by_field_name("body")?;
-    Some(named_kids(body)
-        .into_iter()
-        .filter(|c| c.kind() != "comment")
-        .collect())
+    Some(
+        named_kids(body)
+            .into_iter()
+            .filter(|c| c.kind() != "comment")
+            .collect(),
+    )
 }
 
 /// If/ternary shapes (reference alternatives 1–4):
@@ -60,7 +61,6 @@ fn match_branches(source: &SourceFile, b: &Branches<'_>, arg: Node<'_>) -> Optio
     None
 }
 
-
 /// Guard-clause pairs (reference alternatives 5–6): `next [e] if|unless cond`
 /// followed by the argument or by `nil`.
 fn match_guard_pair<'a>(
@@ -73,11 +73,7 @@ fn match_guard_pair<'a>(
     let has_value = guard_has_value(source, b.truthy, b.falsy, arg)?;
     // Reference `truthy_branch_for_guard?`: if-form keeps the value when the
     // guarded branch has one; unless-form mirrors the written branch.
-    let value_truthy = if b.is_if_form {
-        has_value
-    } else {
-        !has_value
-    };
+    let value_truthy = if b.is_if_form { has_value } else { !has_value };
     guard_outcome(source, has_value, last, arg, value_truthy, b.cond)
 }
 

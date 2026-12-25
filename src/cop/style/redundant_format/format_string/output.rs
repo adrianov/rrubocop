@@ -1,7 +1,7 @@
 //! Sequence rendering for Style/RedundantFormat.
 
 use super::parse::{Seq, Value};
-use super::values::{float_parse, integer_parse};
+use super::{float_parse, integer_parse};
 
 pub(crate) fn render(string: &str, seqs: &[Seq], values: &[Option<Value>]) -> Option<String> {
     let mut out = String::new();
@@ -107,4 +107,3 @@ fn pad_zeros(core: &mut String, width: usize) {
     let zeros = "0".repeat(width - sign.chars().count() - body.chars().count());
     *core = format!("{sign}{zeros}{body}");
 }
-

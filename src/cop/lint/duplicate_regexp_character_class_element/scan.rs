@@ -7,7 +7,7 @@
 
 use std::collections::HashMap;
 
-use super::escape::escape_len;
+use super::escape_len;
 
 /// Byte-view of a class body: (absolute offset, byte) pairs.
 pub(super) type Body = [(usize, u8)];
@@ -123,8 +123,8 @@ fn dash_element(
     last: &mut Option<(usize, usize, bool)>,
     dups: &mut Vec<(usize, usize)>,
 ) -> usize {
-    let rangeable = last
-        .filter(|e| e.2 && i + 1 < end && bytes[i + 1].1 != b']' && bytes[i + 1].1 != b'[');
+    let rangeable =
+        last.filter(|e| e.2 && i + 1 < end && bytes[i + 1].1 != b']' && bytes[i + 1].1 != b'[');
     let Some((pi, plen, _)) = rangeable else {
         track(bytes, i, 1, seen, last, true, dups);
         return i + 1;

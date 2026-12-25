@@ -5,17 +5,14 @@ use tree_sitter::Node;
 use crate::cop::shared::{collect_comments, node_bytes, node_line};
 use crate::parse::source::SourceFile;
 
-use super::text::{comment_blocks, has_inline_comment, source_lines, strip_inline_comments};
-
+use super::{comment_blocks, has_inline_comment, source_lines, strip_inline_comments};
 
 pub(super) fn heredoc_body(begin: Node<'_>) -> Option<Node<'_>> {
     let mut cur = begin;
     loop {
         let parent = cur.parent()?;
         let mut c = parent.walk();
-        let found = parent
-            .children(&mut c)
-            .find(|s| s.kind() == "heredoc_body");
+        let found = parent.children(&mut c).find(|s| s.kind() == "heredoc_body");
         if let Some(body) = found {
             return Some(body);
         }
@@ -76,7 +73,9 @@ pub(super) fn inline_comment_docs(source: &SourceFile, arg: Node<'_>) -> bool {
     !interps.is_empty()
         && interps.iter().all(|interp| {
             let l = node_line(source, *interp);
-            lines.get(l - 1).is_some_and(|line| has_inline_comment(line))
+            lines
+                .get(l - 1)
+                .is_some_and(|line| has_inline_comment(line))
         })
 }
 
@@ -85,7 +84,9 @@ pub(super) fn inline_comment_docs(source: &SourceFile, arg: Node<'_>) -> bool {
 pub(super) fn comment_block_docs(source: &SourceFile, root: Node<'_>, body: Node<'_>) -> bool {
     let lines = source_lines(source);
     let mut blocks = comment_blocks(&spanned_lines(&lines, line_span(body)));
-    blocks.extend(comment_blocks(&preceding_comments(source, root, body, &lines)));
+    blocks.extend(comment_blocks(&preceding_comments(
+        source, root, body, &lines,
+    )));
     matches_block(source, body, &blocks)
 }
 
