@@ -3,6 +3,7 @@
 use tree_sitter::Node;
 
 use super::rhs_start;
+use crate::cop::shared::node_bytes;
 use crate::parse::source::SourceFile;
 
 /// Left-hand variable shapes scanned by the reference (`lvasgn`, `splat`).

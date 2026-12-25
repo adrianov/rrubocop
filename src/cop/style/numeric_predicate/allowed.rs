@@ -3,6 +3,7 @@
 use tree_sitter::Node;
 
 use crate::cop::CopConfig;
+use crate::cop::shared::call_method_name;
 use crate::parse::source::SourceFile;
 
 fn option_names<'a>(config: &'a CopConfig, key: &str) -> impl Iterator<Item = &'a str> {
