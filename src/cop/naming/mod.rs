@@ -10,7 +10,6 @@ mod predicate_method;
 mod predicate_prefix;
 mod variable_name;
 
-// Parity pass: newly wired cops (stubs ahead of implementations)
 mod block_parameter_name;
 mod heredoc_delimiter_case;
 mod heredoc_delimiter_naming;
@@ -26,18 +25,18 @@ pub fn register_all(registry: &mut CopRegistry) {
         ascii_identifiers::AsciiIdentifiers,
         binary_operator_parameter_name::BinaryOperatorParameterName,
         block_forwarding::BlockForwarding,
+        block_parameter_name::BlockParameterName,
         class_and_module_camel_case::ClassAndModuleCamelCase,
         constant_name::ConstantName,
         file_name::FileName,
-        method_name::MethodName,
-        predicate_method::PredicateMethod,
-        predicate_prefix::PredicatePrefix,
-        variable_name::VariableName,
-        block_parameter_name::BlockParameterName,
         heredoc_delimiter_case::HeredocDelimiterCase,
         heredoc_delimiter_naming::HeredocDelimiterNaming,
         memoized_instance_variable_name::MemoizedInstanceVariableName,
+        method_name::MethodName,
         method_parameter_name::MethodParameterName,
+        predicate_method::PredicateMethod,
+        predicate_prefix::PredicatePrefix,
         rescued_exceptions_variable_name::RescuedExceptionsVariableName,
+        variable_name::VariableName,
     );
 }

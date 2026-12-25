@@ -3,7 +3,6 @@ mod io_methods;
 mod json_load;
 mod open;
 
-// Parity pass: newly wired cops (stubs ahead of implementations)
 mod compound_hash;
 mod marshal_load;
 mod yaml_load;
