@@ -1,0 +1,9 @@
+foo = bar
+a, b = b, a
+Foo = Bar
+hash['foo'] = hash['bar']
+obj.attr = obj.attr2
+h[foo] = h[foo]
+foo ||= bar
+foo += foo
+x = x.to_s

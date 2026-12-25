@@ -1,0 +1,9 @@
+ok = /#{arr}/
+ok2 = /[abc]/
+ok3 = /#{1 + 1}/
+ok4 = /#{"a"}#{/[b]/}/
+w = /#{%w[a b].join}/
+v = /#{[1][0]}/
+t = %r{^#{prefix}$}
+s = "not a regexp #{%w[a]}"
+u = /a#{q}b/

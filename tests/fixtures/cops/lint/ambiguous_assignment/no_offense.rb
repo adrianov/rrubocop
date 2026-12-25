@@ -1,0 +1,13 @@
+x = -y
+x -= y
+x = y
+x += 1
+x = !flag
+K = -1
+A::B = -2
+x = *args
+x = -y if cond
+h[0] = -3
+a, b = 1, 2
+@x ||= 1
+obj.attr = 4

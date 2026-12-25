@@ -1,0 +1,8 @@
+value = /foo\/bar/.match?(text)
+value = /\d+\s/.match?(text)
+value = /[a\-z]/.match?(text)
+value = /[\-\+]x/.match?(text)
+value = /[\(\+]y/.match?(text)
+value = /[\[\]]/.match?(text)
+value = /\{\}/.match?(text)
+value = /a\.b/.match?(text)

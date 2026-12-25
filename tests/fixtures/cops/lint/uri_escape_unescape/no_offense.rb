@@ -1,0 +1,7 @@
+CGI.escape('http://example.com')
+URI.encode_www_form_component('x')
+MyURI.escape('x')
+X::URI.escape('x')
+escape('http://example.com')
+URI::RFC2396_PARSER.escape('x')
+url.gsub(/x/, 'y')

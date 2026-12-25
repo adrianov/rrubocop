@@ -1,0 +1,5 @@
+User.where(age: 18..65)
+User.where('age > ?', 18)
+User.where('name LIKE ?', 'Gabe')
+User.where('age >= :min AND age >= :max', min: 1, max: 2)
+User.where('age BETWEEN ? AND ?', 1, 2)

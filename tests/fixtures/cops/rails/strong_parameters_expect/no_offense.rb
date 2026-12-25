@@ -1,0 +1,8 @@
+params.expect(user: [:name, :age])
+params.require(:user)
+params.permit(:name, :age)
+require(:user).permit(:name)
+params.require(:user, :extra).permit(:name)
+params.permit(user: [:name, :age], admin: [:x]).require(:user)
+params.permit(user: [:name]).require(:post)
+params&.require(:user)

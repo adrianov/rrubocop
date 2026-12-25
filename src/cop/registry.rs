@@ -15,6 +15,29 @@ pub struct CopRegistry {
     index: HashMap<&'static str, usize>,
 }
 
+/// Registration order defines report order; a table keeps `default_registry`
+/// flat so department additions never inflate its ABC size.
+fn department_register_fns() -> &'static [fn(&mut CopRegistry)] {
+    &[
+        super::bundler::register_all,
+        super::factory_bot::register_all,
+        super::gemspec::register_all,
+        super::graphql::register_all,
+        super::layout::register_all,
+        super::lint::register_all,
+        super::metrics::register_all,
+        super::migration::register_all,
+        super::naming::register_all,
+        super::performance::register_all,
+        super::rails::register_all,
+        super::rake::register_all,
+        super::rspec::register_all,
+        super::rspec_rails::register_all,
+        super::security::register_all,
+        super::style::register_all,
+    ]
+}
+
 impl CopRegistry {
     pub fn new() -> Self {
         Self {
@@ -25,21 +48,9 @@ impl CopRegistry {
 
     pub fn default_registry() -> Self {
         let mut registry = Self::new();
-        super::bundler::register_all(&mut registry);
-        super::factory_bot::register_all(&mut registry);
-        super::gemspec::register_all(&mut registry);
-        super::graphql::register_all(&mut registry);
-        super::layout::register_all(&mut registry);
-        super::lint::register_all(&mut registry);
-        super::metrics::register_all(&mut registry);
-        super::naming::register_all(&mut registry);
-        super::performance::register_all(&mut registry);
-        super::rails::register_all(&mut registry);
-        super::rake::register_all(&mut registry);
-        super::rspec::register_all(&mut registry);
-        super::rspec_rails::register_all(&mut registry);
-        super::security::register_all(&mut registry);
-        super::style::register_all(&mut registry);
+        for register_all in department_register_fns() {
+            register_all(&mut registry);
+        }
         registry
     }
 

@@ -1,0 +1,6 @@
+hash.dig('foo', 'bar')
+hash.fetch('foo', nil)
+hash.fetch('foo', nil).fetch('bar', {})
+hash.fetch('foo', {}).fetch('bar', {})
+hash.fetch('foo')
+hash.fetch('foo', 'bar')

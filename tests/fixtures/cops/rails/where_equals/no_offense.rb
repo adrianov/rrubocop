@@ -1,0 +1,6 @@
+User.where(name: 'Gabe')
+User.where('age > ?', 18)
+User.where('created_at >= ?', Time.current)
+User.where('name = ? AND email = ?', 'Gabe', 'g@example.com')
+User.where('name = ?', 'Gabe', 'Other')
+User.where('LOWER(name) = ?', 'gabe')

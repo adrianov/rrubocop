@@ -309,7 +309,7 @@ pub fn first_sym_arg<'a>(source: &'a SourceFile, node: Node<'_>) -> Option<&'a [
             let b = node_bytes(source, first);
             Some(unquote(b.strip_prefix(b":").unwrap_or(b)))
         }
-        // `:'Dixy-Api-Token'` — quoted symbol; inner text is the name.
+        // `:'Api-Token'` — quoted symbol; inner text is the name.
         "delimited_symbol" => delimited_sym_name(source, first),
         "string" => Some(unquote(node_bytes(source, first))),
         _ => None,

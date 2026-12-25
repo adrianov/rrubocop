@@ -63,14 +63,15 @@ Departments grow breadth-first from common RuboCop plugin sets (nitrocop / gem s
 | Department | Notes |
 |---|---|
 | `Layout/*` | 90 layout cops (alignment, spacing, empty lines, indentation; all with autocorrect) |
-| `Lint/*`, `Style/*`, `Naming/*`, `Security/*` | 69 / 143 / 9 / 4 |
+| `Lint/*`, `Style/*`, `Naming/*`, `Security/*` | 147 / 252 / 17 / 7 |
 | `Metrics/*` | `AbcSize`, `BlockNesting`, `ClassLength`, `CollectionLiteralLength`, `ModuleLength`, `ParameterLists` |
-| `Rails/*` | 63 rails cops |
+| `Rails/*` | 121 rails cops |
+| `Migration/*` | `DepartmentName` (obsolete cop-name directives) |
 | `Performance/*` | 44 performance cops |
 | `RSpec/*` | 105 rspec cops |
 | `RSpecRails/*` | 8 (`AvoidSetupHook`, `HaveHttpStatus`, `HttpStatus`, `HttpStatusNameConsistency`, `InferredSpecType`, `MinitestAssertions`, `NegationBeValid`, `TravelAround`) |
 | `FactoryBot/*` | 11 (`AssociationStyle`, `AttributeDefinedStatically`, `ConsistentParenthesesStyle`, `CreateList`, `ExcessiveCreateList`, `FactoryAssociationWithStrategy`, `FactoryClassName`, `FactoryNameStyle`, `IdSequence`, `RedundantFactoryOption`, `SyntaxMethods`) |
-| `Bundler/*`, `Gemspec/*`, `Rake/*` | 4 / 4 / 5 |
+| `Bundler/*`, `Gemspec/*`, `Rake/*` | 4 / 9 / 5 |
 | `GraphQL/*` | 26 rubocop-graphql cops |
 
 Use `rrubocop --list-cops` for the full registered set, and `rrubocop --list-autocorrectable-cops` for cops with `-a`/`-A` support (327 with autocorrect so far; Layout complete; Style/Lint/Rails/RSpec growing).

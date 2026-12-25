@@ -5,6 +5,7 @@ pub mod graphql;
 pub mod layout;
 pub mod lint;
 pub mod metrics;
+pub mod migration;
 pub mod naming;
 pub mod performance;
 pub mod rails;

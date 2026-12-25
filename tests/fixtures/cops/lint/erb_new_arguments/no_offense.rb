@@ -1,0 +1,5 @@
+ERB.new(str)
+ERB.new(str, trim_mode: '-', eoutvar: '@out')
+::ERB.new(str, trim_mode: '-')
+tpl.new(str, nil, '-')
+ERB.new(str, { trim_mode: '-' })

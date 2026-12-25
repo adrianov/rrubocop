@@ -1,0 +1,5 @@
+require 'json'
+require_relative 'other'
+require 'sub/dir/file'
+require './boot'
+require 'fixtures/data.json'

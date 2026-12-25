@@ -1,0 +1,8 @@
+value = /[ab]/.match?(text)
+value = /[^a]/.match?(text)
+value = /[[:alpha:]]/.match?(text)
+value = /[\u{41 42}]/.match?(text)
+value = /[*]/.match?(text)
+value = /[\b]/.match?(text)
+value = /[a-x]/.match?(text)
+value = /[.]/.match?(text)

@@ -4,6 +4,6 @@ RSpec.describe Foo do
 end
 
 RSpec.describe Bar do
-  let(:'Dixy-Api-Token') { 1 }
-      ^^^^^^^^^^^^^^^^^ RSpec/VariableName: Use snake_case for variable names.
+  let(:'Api-Token') { 1 }
+      ^^^^^^^^^^^^^ RSpec/VariableName: Use snake_case for variable names.
 end

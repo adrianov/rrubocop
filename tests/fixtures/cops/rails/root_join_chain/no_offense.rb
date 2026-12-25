@@ -1,0 +1,7 @@
+Rails.root.join('db', 'schema.rb')
+Rails.root.join('db')
+Rails.public_path.join('file.pdf')
+Foo.root.join('db').join('schema.rb')
+Rails.root.join('db').foo('x').join('schema.rb')
+config.root_path.join('a').join('b')
+app_root.join('a').join('b')

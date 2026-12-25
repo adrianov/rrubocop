@@ -1,0 +1,5 @@
+Post.left_joins(:comments).where(authors: { id: nil })
+Post.left_joins(:author).where(authors: { id: 1 })
+Post.left_joins(:author)
+Post.where.missing(:author)
+Post.includes(:author).where(authors: { id: nil })
